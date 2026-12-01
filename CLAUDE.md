@@ -9,7 +9,7 @@ Stack: async Python (FastAPI) backend + React (Vite) JavaScript frontend.
 - Repository reads and searches use only the scoped GitHub MCP tools. Every get_file_contents request must include exactly one tb_lines or tb_anchor target. Every search_code request must set repository_name=StringsWebVortex/Trade-Bot.
 - Native Read, Write, Edit, Glob, Grep, LS, web, local Git, and arbitrary shell routes are denied.
 - The only Bash exception for verification is the exact command ./scripts/prfail --pr N. The only other shell exception is the report-bound SHA patch applier invoked with its exact supported arguments.
-- Writes use mcp__github__create_or_update_file on a named feature branch, after fetching the file body and SHA. Use bounded delta patches. Never write to main or to protected control-plane paths.
+- Writes use mcp__github__create_or_update_file on a named feature branch, after fetching the file body and SHA with ref equal to the exact target branch; use that identical branch value on the write. Use bounded delta patches. Never write to main or to protected control-plane paths.
 - PR creation targets main or the explicitly approved active scaffold PR base when stacking a reviewable follow-up. Merges, auto-merge activation, and PR closure are human-only and denied; the agent PR-update route may only update an open PR.
 - Do not read raw Actions logs, artifacts, check runs, status records, or arbitrary PR comments. Raw CI diagnostic tool calls are denied; `./scripts/prfail --pr N` is the only route that returns the filtered PR verdict. Workflow dispatch is limited to ci.yml or pyre.yml on main, the active PR559 stack base, or an agent-scaffold feature branch.
 
