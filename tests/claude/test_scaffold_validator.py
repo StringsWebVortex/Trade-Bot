@@ -425,6 +425,15 @@ model: haiku
     assert any("outside the enforced route contract" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
+def test_unapproved_branch_base_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    path = tmp_path / "config/observation_boundary.json"
+    config = json.loads(path.read_text())
+    config["allowed_branch_bases"].append("release")
+    write(tmp_path, "config/observation_boundary.json", json.dumps(config))
+    assert any("approved base ref" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
 def test_missing_specialist_agent_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     (tmp_path / ".claude/agents/test-runner.md").unlink()
