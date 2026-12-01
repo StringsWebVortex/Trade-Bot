@@ -152,7 +152,7 @@ VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset({
                             ],
                         },
                         {
-                            "matcher": "Edit|Write|MultiEdit",
+                            "matcher": "mcp__github__create_or_update_file",
                             "hooks": [
                                 {
                                     "type": "command",
@@ -208,6 +208,9 @@ VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset({
                 "permissions": {
                     "allow": [
                         "mcp__github__get_file_contents",
+                        "mcp__github__search_code",
+                        "mcp__github__pull_request_read",
+                        "mcp__github__create_or_update_file",
                         "Task",
                         "Bash(./scripts/prfail --pr *)",
                         "Bash(python3 scripts/apply_ci_patch.py *)",
