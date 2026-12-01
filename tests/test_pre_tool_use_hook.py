@@ -196,6 +196,13 @@ class TestApprovedGithubRoute:
         )
         assert decision["permissionDecision"] == "allow"
 
+    def test_task_is_the_only_native_orchestration_exception(self) -> None:
+        decision = decide("Task", {"description": "delegate read-only review"})
+        assert decision["permissionDecision"] == "allow"
+        settings = json.loads((PROJECT_DIR / ".claude/settings.json").read_text())
+        assert "Task" in settings["permissions"]["allow"]
+        assert "Task" not in settings["permissions"]["deny"]
+
     def test_tool_names_outside_the_verified_inventory_are_denied(self) -> None:
         # This server exposes no generic "fetch" tool. A name the verified
         # inventory does not carry is refused as unverified rather than
