@@ -40,3 +40,11 @@
 /tests/test_arch_ignore_scoping.py @zulqarnain106612-cpu
 /audit/codebase_index.md @zulqarnain106612-cpu
 /tests/test_codebase_index.py @zulqarnain106612-cpu
+/config/observation_boundary.json @zulqarnain106612-cpu
+/config/command_policy.json @zulqarnain106612-cpu
+/config/quality_registry.json @zulqarnain106612-cpu
+/config/quality_registry.schema.json @zulqarnain106612-cpu
+/config/quality_registry.d/ @zulqarnain106612-cpu
+/config/architecture_layers.json @zulqarnain106612-cpu
+/config/arch_baseline.json @zulqarnain106612-cpu
+/config/math_registry.json @zulqarnain106612-cpu
