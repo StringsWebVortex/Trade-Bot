@@ -79,7 +79,7 @@ All agents must follow the same repository scope, bounded-read, feature-branch, 
 - PreCompact (*): persist and verify a task checkpoint.
 - Stop: enforce completion predicates.
 - PostToolUse (Bash): task lifecycle bookkeeping.
-- PostToolUse (Edit|Write|MultiEdit): per-file lint.
+- PostToolUse (mcp__github__create_or_update_file): per-file lint.
 - PostToolUse (Edit|Write|MultiEdit): blocking QE gates.
 
 The root .claude/settings.json is the only active Claude settings file. The nested .claude/hooks/settings.json is legacy reference material and is not merged automatically.
