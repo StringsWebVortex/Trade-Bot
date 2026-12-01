@@ -110,14 +110,14 @@ def test_pretool_target_is_handed_to_posttool_and_full_blob_is_retained(monkeypa
         {
             "tool_name": "mcp__github__get_file_contents",
             "tool_input": decision["updatedInput"],
-            "tool_response": {"content": "a\\nb\\nc\\nd\\n", "sha": "full-blob-sha"},
+            "tool_response": {"content": "a\nb\nc\nd\n", "sha": "full-blob-sha"},
         }
     )
     block = result["hookSpecificOutput"]["updatedToolOutput"]
-    assert block == "2| b\\n3| c"
+    assert block == "2| b\n3| c"
     store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
     assert store.get("src/example.py", "feature/target") == {
-        "body": "a\\nb\\nc\\nd\\n",
+        "body": "a\nb\nc\nd\n",
         "sha": "full-blob-sha",
     }
 
