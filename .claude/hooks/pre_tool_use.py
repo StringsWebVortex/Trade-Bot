@@ -176,14 +176,14 @@ def _read_boundary_violation(event: dict[str, Any], config: dict[str, Any] | Non
         return ""
     tool_input = event.get("tool_input") or {}
     if not isinstance(tool_input, dict):
-        return "Read denied: request must include a bounded line limit."
+        return "Read denied by observation boundary; use the scoped GitHub MCP route and an explicit bounded line limit. CI diagnostics use only ./scripts/prfail --pr <PR_NUMBER>."
     limit = tool_input.get("limit")
     try:
         numeric_limit = int(limit)
     except (TypeError, ValueError):
-        return f"Read denied: an explicit limit of 1-{_MAX_READ_LINES} lines is required."
+        return f"Read denied by observation boundary; use GitHub MCP and an explicit limit of 1-{_MAX_READ_LINES} lines. CI diagnostics use only ./scripts/prfail --pr <PR_NUMBER>."
     if numeric_limit < 1 or numeric_limit > _MAX_READ_LINES:
-        return f"Read denied: limit must be between 1 and {_MAX_READ_LINES} lines."
+        return f"Read denied by observation boundary; limit must be between 1 and {_MAX_READ_LINES} lines."
     return ""
 
 
@@ -402,7 +402,7 @@ def _github_route_violation(event: dict[str, Any]) -> str:
     if ghc is None:
         return "GitHub MCP route contract unavailable; request denied."
     if base_tool not in ghc.VERIFIED_SERVER_TOOLS:
-        return f"Unverified GitHub MCP tool '{base_tool}' is denied."
+        return f"GitHub-only boundary: unverified GitHub MCP tool '{base_tool}' is denied."
     if base_tool in ghc.DENIED_TOOLS:
         return ghc.DENIED_TOOLS[base_tool]
     if _CI_TOOL_RE.search(base_tool) or base_tool in {"get_workflow_run_logs", "list_workflow_run_artifacts"}:
