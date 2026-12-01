@@ -277,6 +277,7 @@ class TestCiRequestsReceiveOnlyTheVerdict:
                 {**REPO, "method": "get_check_runs", "pullNumber": 7},
             ),
             ("mcp__github__get_workflow_run_logs", {**REPO, "run_id": 1}),
+            ("mcp__github__get_job_logs", {**REPO, "job_id": 1}),
             ("mcp__github__list_workflow_run_artifacts", {**REPO, "run_id": 1}),
             ("Bash", {"command": "gh run view --log"}),
             ("Bash", {"command": "gh pr checks 7"}),
