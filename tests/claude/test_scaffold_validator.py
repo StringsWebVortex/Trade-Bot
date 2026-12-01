@@ -267,6 +267,22 @@ Review.
     write(root, "scripts/index.sh", "## Agent Scaffold and Control Plane\n")
     write(
         root,
+        "config/command_policy.json",
+        json.dumps({
+            "local_checks": {"enabled": False},
+            "ci_log_access": {
+                "enabled": True,
+                "denied_tool_patterns": [
+                    "mcp__*__*job*log*",
+                    "mcp__*__*workflow*log*",
+                    "mcp__*__*workflow*artifact*",
+                    "mcp__*__*check*run*",
+                ],
+            },
+        }),
+    )
+    write(
+        root,
         ".claude/skills/quality-engineering/SKILL.md",
         "---\nname: quality-engineering\ndescription: Run quality gates\n---\nQE skill.\n",
     )
@@ -494,6 +510,15 @@ model: haiku
 """,
     )
     assert any("outside the enforced route contract" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_agent_local_checks_cannot_be_enabled(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    path = tmp_path / "config/command_policy.json"
+    policy = json.loads(path.read_text())
+    policy["local_checks"]["enabled"] = True
+    write(tmp_path, "config/command_policy.json", json.dumps(policy))
+    assert any("agent-local checks must remain disabled" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
 def test_wrong_repository_scope_is_rejected(tmp_path: Path) -> None:
