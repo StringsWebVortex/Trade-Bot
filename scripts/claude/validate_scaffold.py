@@ -17,6 +17,9 @@ REQUIRED_FILES = (
     ".claude/hooks/_gh_contract.py",
     ".claude/hooks/observation_gate.py",
     ".claude/hooks/observation_failure.py",
+    ".claude/hooks/precompact_checkpoint.py",
+    ".claude/hooks/completion_gate.py",
+    ".claude/hooks/task_lifecycle.py",
     ".claude/hooks/post_edit_check.py",
     ".claude/hooks/quality_gate.py",
     ".claude/skills/quality-engineering/SKILL.md",
@@ -181,7 +184,10 @@ class ScaffoldValidator:
                 if not isinstance(matcher, dict):
                     self.error(item_location, "matcher must be an object")
                     continue
-                if not isinstance(matcher.get("matcher"), str) or not matcher["matcher"].strip():
+                if event == "Stop":
+                    if "matcher" in matcher:
+                        self.error(item_location, "Stop does not support a matcher; omit the matcher field")
+                elif not isinstance(matcher.get("matcher"), str) or not matcher["matcher"].strip():
                     self.error(item_location, "matcher must be a non-empty string")
                 commands = matcher.get("hooks")
                 if not isinstance(commands, list) or not commands:
@@ -203,15 +209,22 @@ class ScaffoldValidator:
                         self.repo_file(reference, command_location)
 
         required_hooks = {
-            "PreToolUse": "pre_tool_use.py",
-            "PostToolUse": "observation_gate.py",
-            "PostToolUseFailure": "observation_failure.py",
+            "PreToolUse": ("*", "pre_tool_use.py"),
+            "PostToolUse": ("*", "observation_gate.py"),
+            "PostToolUseFailure": ("*", "observation_failure.py"),
+            "SessionStart": ("*", "task_lifecycle.py session-start"),
+            "PreCompact": ("*", "precompact_checkpoint.py"),
+            "Stop": (None, "completion_gate.py"),
         }
-        for event, script in required_hooks.items():
+        for event, (required_matcher, script) in required_hooks.items():
             entries = hooks.get(event, [])
             wired = any(
                 isinstance(entry, dict)
-                and entry.get("matcher") == "*"
+                and (
+                    entry.get("matcher") == required_matcher
+                    if required_matcher is not None
+                    else "matcher" not in entry
+                )
                 and any(
                     isinstance(item, dict) and script in str(item.get("command", ""))
                     for item in entry.get("hooks", [])
@@ -219,7 +232,20 @@ class ScaffoldValidator:
                 for entry in entries if isinstance(entries, list)
             )
             if not wired:
-                self.error(f"{relative}:hooks.{event}", f"universal '*' hook for {script} is required")
+                self.error(f"{relative}:hooks.{event}", f"required hook for {script} is not registered")
+
+        bash_lifecycle = any(
+            isinstance(entry, dict)
+            and entry.get("matcher") == "Bash"
+            and any(
+                isinstance(item, dict)
+                and "task_lifecycle.py post-bash" in str(item.get("command", ""))
+                for item in entry.get("hooks", [])
+            )
+            for entry in hooks.get("PostToolUse", [])
+        )
+        if not bash_lifecycle:
+            self.error(f"{relative}:hooks.PostToolUse", "Bash task-lifecycle hook is required")
 
         permissions = settings.get("permissions")
         if not isinstance(permissions, dict):
