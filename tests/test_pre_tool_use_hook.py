@@ -203,6 +203,18 @@ class TestApprovedGithubRoute:
         assert "Task" in settings["permissions"]["allow"]
         assert "Task" not in settings["permissions"]["deny"]
 
+    def test_task_rejects_unregistered_agents_and_background_runs(self) -> None:
+        assert_denied(
+            "Task",
+            {"subagent_type": "general-purpose", "description": "x", "prompt": "y"},
+            contains="nine contracted specialist agents",
+        )
+        assert_denied(
+            "Task",
+            {"subagent_type": "reviewer", "description": "x", "prompt": "y", "run_in_background": True},
+            contains="Background agent runs are denied",
+        )
+
     def test_tool_names_outside_the_verified_inventory_are_denied(self) -> None:
         # This server exposes no generic "fetch" tool. A name the verified
         # inventory does not carry is refused as unverified rather than
