@@ -181,9 +181,9 @@ def _read_boundary_violation(event: dict[str, Any], config: dict[str, Any] | Non
     try:
         numeric_limit = int(limit)
     except (TypeError, ValueError):
-        return f"Read requires an explicit limit of 1-{_MAX_READ_LINES} lines."
+        return f"Read denied: an explicit limit of 1-{_MAX_READ_LINES} lines is required."
     if numeric_limit < 1 or numeric_limit > _MAX_READ_LINES:
-        return f"Read limit must be between 1 and {_MAX_READ_LINES} lines."
+        return f"Read denied: limit must be between 1 and {_MAX_READ_LINES} lines."
     return ""
 
 
@@ -287,6 +287,8 @@ def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
 
 def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bool) -> dict[str, Any]:
     repo_reason = _repo_violation(tool_input)
+    if base_tool == "search_code" and not _repo_name(tool_input):
+        return {"permissionDecision": "deny", "permissionDecisionReason": "Search must explicitly identify the repository."}
     if base_tool not in {"get_me", "get_latest_release"} and repo_reason:
         return {"permissionDecision": "deny", "permissionDecisionReason": repo_reason}
 
@@ -364,7 +366,7 @@ def _route_bash(tool_input: dict[str, Any], policy: dict[str, Any]) -> dict[str,
     if command_schema is not None and command_schema.is_exact_patch_apply_command(command):
         reason = _patch_command_violation(command)
         return {"permissionDecision": "deny", "permissionDecisionReason": reason} if reason else {"permissionDecision": "allow"}
-    if command_schema is not None and command_schema.is_ci_log_access(command):
+    if (command_schema is not None and command_schema.is_ci_log_access(command)) or re.search(r"\\btail\\s+-[a-zA-Z]*f\\b", command):
         return {"permissionDecision": "deny", "permissionDecisionReason": _get_ci_verdict()}
     local_reason = _local_check_violation(command, policy)
     if local_reason:
