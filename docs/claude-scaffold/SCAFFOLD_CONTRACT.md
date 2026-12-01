@@ -12,8 +12,8 @@ This document describes the active, repository-loaded contract. The authoritativ
 | SessionStart | * | Rebuild the active task recovery summary from disk |
 | PreCompact | * | Persist and verify an active-task checkpoint before compaction |
 | Stop | none | Block completion while an active task fails its completion predicates |
-| PostToolUse | Edit, Write, MultiEdit | Run the post-edit check |
-| PostToolUse | Write, Edit | Run the blocking QE quality gate |
+| PostToolUse | mcp__github__create_or_update_file | Run the post-edit check |
+| PostToolUse | mcp__github__create_or_update_file | Run the blocking QE quality gate |
 
 A hook error or malformed input must not turn an unapproved tool call into an allow decision. The observation boundary has no runtime off switch; the JSON enabled field is documentary.
 
