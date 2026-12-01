@@ -1,38 +1,68 @@
 #!/usr/bin/env bash
-# PostToolUse hook: lint only the edited file. Silent when clean.
-# Exit 2 + stderr => the failure is shown to Claude so it can fix it.
+# PostToolUse hook: lint the exact content submitted through the GitHub MCP write route.
 set -u
-PROJECT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+PROJECT="$CLAUDE_PROJECT_DIR"
+[ -n "$PROJECT" ] || PROJECT="$(pwd)"
 FRONTEND="$PROJECT/frontend"
-
 input="$(cat)"
-file="$(printf '%s' "$input" | python3 -c '
-import sys, json
+
+metadata="$(printf '%s' "$input" | python3 -c '
+import json, sys
 try:
-    d = json.load(sys.stdin)
-    print((d.get("tool_input") or {}).get("file_path", "") or "")
+    event = json.load(sys.stdin)
+    tool_input = event.get("tool_input") or {}
+    path = tool_input.get("path") or tool_input.get("file_path") or ""
+    content = tool_input.get("content")
+    print(json.dumps({"path": path, "content": content}))
 except Exception:
-    print("")
+    print("{}")
 ' 2>/dev/null)"
 
-[ -n "$file" ] && [ -f "$file" ] || exit 0
+file="$(printf '%s' "$metadata" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("path", ""))' 2>/dev/null)"
+has_content="$(printf '%s' "$metadata" | python3 -c 'import json,sys; print(isinstance(json.load(sys.stdin).get("content"), str))' 2>/dev/null)"
+[ -n "$file" ] || exit 2
+case "$file" in
+  /*|../*|*/../*|*/..)
+    printf 'Lint refused unsafe repository path: %s\n' "$file" >&2
+    exit 2
+    ;;
+esac
+case "$file" in
+  ./*) file="$(printf '%s' "$file" | cut -c3-)" ;;
+esac
+[ "$has_content" = "True" ] || {
+  printf 'Lint could not verify the full content for %s\n' "$file" >&2
+  exit 2
+}
+
+content_file="$(mktemp)"
+trap 'rm -f "$content_file"' EXIT
+printf '%s' "$metadata" | python3 -c '
+import json, sys
+value = json.load(sys.stdin).get("content")
+if not isinstance(value, str):
+    raise SystemExit(2)
+sys.stdout.write(value)
+' > "$content_file"
 
 out=""
 rc=0
 case "$file" in
   *.py)
     if command -v ruff >/dev/null 2>&1; then
-      out="$(ruff check --quiet --output-format=concise "$file" 2>&1)" || rc=$?
+      out="$(ruff check --quiet --output-format=concise --stdin-filename "$file" - < "$content_file" 2>&1)" || rc=$?
     fi
     ;;
   *.js|*.jsx|*.ts|*.tsx)
     if [ -d "$FRONTEND/node_modules" ]; then
-      out="$(cd "$FRONTEND" && npx --no-install eslint --quiet "$file" 2>&1)" || rc=$?
+      relative="$file"
+      case "$relative" in frontend/*) relative="$(printf '%s' "$relative" | cut -c10-)" ;; esac
+      out="$(cd "$FRONTEND" && npx --no-install eslint --quiet --stdin --stdin-filename "$relative" < "$content_file" 2>&1)" || rc=$?
     fi
     ;;
 esac
 
-if [ "$rc" -ne 0 ] && [ -n "$out" ]; then
+if [ "$rc" -ne 0 ]; then
   printf 'Lint failed for %s:\n%s\n' "$file" "$(printf '%s' "$out" | head -n 20)" >&2
   exit 2
 fi
