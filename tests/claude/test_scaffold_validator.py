@@ -472,6 +472,15 @@ model: haiku
     assert any("outside the enforced route contract" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
+def test_wrong_repository_scope_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    path = tmp_path / "config/observation_boundary.json"
+    config = json.loads(path.read_text())
+    config["github_only_route"]["repository"] = "zulqarnain106612-cpu/Trade-Bot"
+    write(tmp_path, "config/observation_boundary.json", json.dumps(config))
+    assert any("repository" in item and "Trade-Bot" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
 def test_unapproved_branch_base_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     path = tmp_path / "config/observation_boundary.json"
