@@ -69,6 +69,7 @@ PROTECTED_PATCH_PATHS = frozenset(
 PROTECTED_PATCH_PREFIXES = (
     ".claude/", ".github/workflows/", "src/agent_control/", ".githooks/",
     "scripts/claude/", "docs/claude-scaffold/", "tests/claude/", "tests/agent_control/",
+    "config/quality_registry.d/",
 )
 
 
