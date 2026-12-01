@@ -243,7 +243,7 @@ CONTRACTS: dict[str, str] = {
     "actions_list": "actions list allowed",
     "actions_get": "action get allowed",
     "actions_run_trigger": "action run trigger allowed",
-    "get_check_run": "check run read allowed",
+    "get_check_run": "CI check-run data — verdict only",
     "get_job_logs": "CI job logs — verdict only",
     "get_label": "label read allowed",
     "list_issue_fields": "issue fields allowed",
