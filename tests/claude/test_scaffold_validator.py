@@ -172,6 +172,7 @@ def valid_tree(root: Path) -> None:
                 "permissions": {
                     "allow": [
                         "mcp__github__get_file_contents",
+                        "Task",
                         "Bash(./scripts/prfail --pr *)",
                         "Bash(python3 scripts/apply_ci_patch.py *)",
                     ],
