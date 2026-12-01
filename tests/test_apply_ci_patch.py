@@ -47,6 +47,7 @@ def test_control_plane_and_diagnostic_contract_paths_are_protected() -> None:
         "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
         "tests/claude/test_scaffold_validator.py",
         "config/observation_boundary.json",
+        "config/quality_registry.d/REG-9999.json",
     ):
         assert patcher.is_protected_patch_path(path)
 
