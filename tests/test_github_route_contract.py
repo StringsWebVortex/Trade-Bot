@@ -25,7 +25,7 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 CONTRACT = PROJECT_DIR / ".claude" / "hooks" / "_gh_contract.py"
-REPO = {"owner": "zulqarnain106612-cpu", "repo": "Trade-Bot"}
+REPO = {"owner": "StringsWebVortex", "repo": "Trade-Bot"}
 
 
 def load_contract():
@@ -393,10 +393,10 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
     @pytest.mark.parametrize(
         "url",
         [
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/check-runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/commits/abc/status",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/artifacts",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/check-runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/commits/abc/status",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/artifacts",
         ],
     )
     def test_a_ci_url_on_an_allowed_tool_returns_the_verdict(self, fake_verdict, url) -> None:
