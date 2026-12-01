@@ -392,7 +392,10 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         if tool_name == "Bash":
             policy = _load_policy()
             decision = _route_bash(tool_input, policy)
-            return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
+            if decision["permissionDecision"] == "allow":
+                return ""
+            reason = decision["permissionDecisionReason"]
+            return reason if "denied" in reason.lower() else f"{reason} (denied by GitHub-only boundary)."
         return _GITHUB_ONLY
     if namespace != "github":
         return _GITHUB_ONLY
