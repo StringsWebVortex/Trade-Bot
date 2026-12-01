@@ -47,7 +47,8 @@
       "Bash(python3 scripts/apply_ci_patch.py *)",
       "mcp__github__get_workflow_run_logs",
       "mcp__github__list_workflow_run_artifacts",
-      "mcp__github__update_pull_request_branch"
+      "mcp__github__update_pull_request_branch",
+      "Task"
     ],
     "deny": [
       "Read",
