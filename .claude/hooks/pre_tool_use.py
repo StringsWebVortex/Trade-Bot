@@ -259,7 +259,7 @@ def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
     branch = tool_input.get("branch")
     if not isinstance(branch, str) or not branch.strip():
         return {"permissionDecision": "deny", "permissionDecisionReason": "A named feature branch is required; 'branch' must be supplied."}
-    if branch in {"main", "master"}:
+    if branch != branch.strip() or branch.startswith(("refs/", "origin/")) or branch in {"main", "master"}:
         return {"permissionDecision": "deny", "permissionDecisionReason": "Writes to main/master are denied; use a feature branch."}
     path = _normal_path(tool_input.get("path"))
     if not path or path.startswith("/") or ".." in path.split("/"):
