@@ -405,6 +405,12 @@ class ScaffoldValidator:
         missing_gate_ids = required_gate_ids - seen_gate_ids
         if missing_gate_ids:
             self.error(config_path, f"blocking QE gates are missing: {sorted(missing_gate_ids)}")
+        for gate in gates:
+            if isinstance(gate, dict) and gate.get("id") in required_gate_ids:
+                if gate.get("blocking") is not True:
+                    self.error(config_path, f"{gate.get('id')} must be blocking")
+                if gate.get("id") not in str(gate.get("command", "")):
+                    self.error(config_path, f"{gate.get('id')} command must invoke its registered gate")
         runner_path = self.root / ".claude/skills/quality-engineering/scripts/qe_gate.py"
         if runner_path.is_file():
             runner_source = runner_path.read_text(encoding="utf-8")
