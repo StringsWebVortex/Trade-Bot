@@ -70,6 +70,7 @@
     "tests/claude/test_quality_gate_hook.py",
     "tests/claude/test_scaffold_validator.py",
     "tests/test_apply_ci_patch.py",
+    "tests/test_arch_ignore_scoping.py",
     "tests/test_ci_diagnostics.py",
     "tests/test_ci_failure_notify_workflow.py",
     "tests/test_ci_log_access.py",
