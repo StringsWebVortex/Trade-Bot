@@ -11,7 +11,7 @@ Stack: async Python (FastAPI) backend + React (Vite) JavaScript frontend.
 - The only Bash exception for verification is the exact command ./scripts/prfail --pr N. The only other shell exception is the report-bound SHA patch applier invoked with its exact supported arguments.
 - Writes use mcp__github__create_or_update_file on a named feature branch, after fetching the file body and SHA. Use bounded delta patches. Never write to main or to protected control-plane paths.
 - PR creation targets main or the explicitly approved active scaffold PR base when stacking a reviewable follow-up. Merges and auto-merge activation are human-only and denied.
-- Do not read raw Actions logs, artifacts, check runs, status records, or arbitrary PR comments. The central PR report is the only CI result route. Workflow dispatch is limited to ci.yml or pyre.yml on main, the active PR559 stack base, or an agent-scaffold feature branch.
+- Do not read raw Actions logs, artifacts, check runs, status records, or arbitrary PR comments. Raw CI diagnostic tool calls are denied; `./scripts/prfail --pr N` is the only route that returns the filtered PR verdict. Workflow dispatch is limited to ci.yml or pyre.yml on main, the active PR559 stack base, or an agent-scaffold feature branch.
 
 ## Project layout
 
