@@ -435,6 +435,13 @@ class ScaffoldValidator:
                 self.error(relative, "GitHub-only route must be enabled with unknown-tool deny")
             if route.get("repository") != "zulqarnain106612-cpu/Trade-Bot":
                 self.error(relative, "GitHub-only route repository must match the governed repository")
+        allowed_branch_bases = config.get("allowed_branch_bases")
+        allowed_pr_bases = config.get("allowed_pull_request_bases")
+        stack_base = "claude/project-thread-96rsrm"
+        if not isinstance(allowed_branch_bases, list) or not {"main", stack_base} <= set(allowed_branch_bases):
+            self.error(relative, "branch creation must permit main and the active PR559 stack base")
+        if not isinstance(allowed_pr_bases, list) or not {"main", stack_base} <= set(allowed_pr_bases):
+            self.error(relative, "PR creation must permit main and the active PR559 stack base")
         protected = set(config.get("protected_boundary_paths", []))
         for path in (
             ".github/workflows", ".github/CODEOWNERS", "common/command_schema.py",
