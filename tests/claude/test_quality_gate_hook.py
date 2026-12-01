@@ -1,0 +1,149 @@
+"""Behavioral tests for the blocking PostToolUse quality-gate adapter."""
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+HOOK = ROOT / ".claude/hooks/quality_gate.py"
+
+
+def load_hook():
+    spec = importlib.util.spec_from_file_location("quality_gate_under_test", HOOK)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def invoke(monkeypatch, tmp_path: Path, payload: dict | str, run_result=None) -> tuple[int, str]:
+    hook = load_hook()
+    target = tmp_path / "src/example.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("value = 1\n", encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO(payload if isinstance(payload, str) else json.dumps(payload)))
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    if run_result is not None:
+        monkeypatch.setattr(hook.subprocess, "run", lambda *args, **kwargs: run_result)
+    return hook.main(), output.getvalue()
+
+
+def test_successful_blocking_gates_emit_no_decision(monkeypatch, tmp_path):
+    result = SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps({"results": [{"id": "gate-scaffold-contract", "blocking": True, "passed": True}]}),
+        stderr="",
+    )
+    _, output = invoke(monkeypatch, tmp_path, {"tool_input": {"file_path": "src/example.py"}}, result)
+    assert output == ""
+
+
+def test_failed_blocking_gate_blocks_the_turn(monkeypatch, tmp_path):
+    result = SimpleNamespace(
+        returncode=1,
+        stdout=json.dumps(
+            {
+                "results": [
+                    {
+                        "id": "gate-scaffold-contract",
+                        "blocking": True,
+                        "passed": False,
+                        "detail": "2 violations",
+                        "findings": ["PreToolUse is missing"],
+                    }
+                ]
+            }
+        ),
+        stderr="",
+    )
+    _, output = invoke(monkeypatch, tmp_path, {"tool_input": {"file_path": "src/example.py"}}, result)
+    decision = json.loads(output)
+    assert decision["decision"] == "block"
+    assert "gate-scaffold-contract" in decision["reason"]
+    assert "PreToolUse is missing" in decision["reason"]
+
+
+def test_nonblocking_gate_failure_does_not_block(monkeypatch, tmp_path):
+    result = SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps({"results": [{"id": "advisory", "blocking": False, "passed": False}]}),
+        stderr="",
+    )
+    _, output = invoke(monkeypatch, tmp_path, {"tool_input": {"file_path": "src/example.py"}}, result)
+    assert output == ""
+
+
+@pytest.mark.parametrize("stdout", ["", "not-json", "[]"])
+def test_unverifiable_gate_output_blocks(monkeypatch, tmp_path, stdout):
+    result = SimpleNamespace(returncode=0, stdout=stdout, stderr="gate output missing")
+    _, output = invoke(monkeypatch, tmp_path, {"tool_input": {"file_path": "src/example.py"}}, result)
+    decision = json.loads(output)
+    assert decision["decision"] == "block"
+    assert "cannot be verified" in decision["reason"] or "non-object" in decision["reason"]
+
+
+def test_timeout_blocks(monkeypatch, tmp_path):
+    hook = load_hook()
+    target = tmp_path / "src/example.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x=1\n", encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO(json.dumps({"tool_input": {"file_path": str(target)}})))
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+    monkeypatch.setattr(hook.subprocess, "run", timeout)
+    hook.main()
+    assert json.loads(output.getvalue())["decision"] == "block"
+
+
+def test_malformed_hook_payload_blocks(monkeypatch, tmp_path):
+    _, output = invoke(monkeypatch, tmp_path, "{")
+    decision = json.loads(output)
+    assert decision["decision"] == "block"
+    assert "malformed hook input" in decision["reason"]
+
+
+def test_missing_file_path_is_a_noop(monkeypatch, tmp_path):
+    hook = load_hook()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO('{"tool_input":{}}'))
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert output.getvalue() == ""
+
+
+def test_outside_repository_path_blocks(monkeypatch, tmp_path):
+    hook = load_hook()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    outside = tmp_path.parent / "outside.py"
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO(json.dumps({"tool_input": {"file_path": str(outside)}})))
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert json.loads(output.getvalue())["decision"] == "block"
+
+
+def test_missing_gate_runner_blocks(monkeypatch, tmp_path):
+    hook = load_hook()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    target = tmp_path / "src/example.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x=1\n", encoding="utf-8")
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO(json.dumps({"tool_input": {"file_path": str(target)}})))
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert "gate runner is missing" in json.loads(output.getvalue())["reason"]
