@@ -264,8 +264,8 @@ class ScaffoldValidator:
             self.error(f"{relative}:hooks.PostToolUse", "Bash task-lifecycle hook is required")
 
         required_tool_hooks = (
-            ("Edit|Write|MultiEdit", "post_edit_check.sh"),
-            ("Edit|Write|MultiEdit", "quality_gate.py"),
+            ("mcp__github__create_or_update_file", "post_edit_check.sh"),
+            ("mcp__github__create_or_update_file", "quality_gate.py"),
         )
         for matcher_name, script in required_tool_hooks:
             wired = any(
