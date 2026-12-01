@@ -12,6 +12,7 @@ Decides:
 from __future__ import annotations
 
 import hashlib
+import json
 import io
 import zipfile
 from pathlib import Path
@@ -460,3 +461,47 @@ def test_report_for_a_previous_head_sha_is_rejected(monkeypatch, capsys) -> None
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "stale" in captured.err
+
+def _repo_scope_fixture(tmp_path: Path, repository: str = "StringsWebVortex/Trade-Bot") -> None:
+    (tmp_path / "scripts").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "scripts/ci_diagnostics.py").write_text("# fixture\\n", encoding="utf-8")
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "observation_boundary.json").write_text(
+        json.dumps({"github_only_route": {"repository": repository}}),
+        encoding="utf-8",
+    )
+    ci_diagnostics.__file__ = str(tmp_path / "scripts/ci_diagnostics.py")
+
+
+def test_prfail_repository_uses_policy_config_not_local_origin(tmp_path: Path, monkeypatch) -> None:
+    _repo_scope_fixture(tmp_path)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.setattr(
+        ci_diagnostics.subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("local git remote must not be read")),
+    )
+    assert ci_diagnostics._repo_slug() == "StringsWebVortex/Trade-Bot"
+
+
+def test_prfail_repository_accepts_matching_github_environment(tmp_path: Path, monkeypatch) -> None:
+    _repo_scope_fixture(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "StringsWebVortex/Trade-Bot")
+    assert ci_diagnostics._repo_slug() == "StringsWebVortex/Trade-Bot"
+
+
+def test_prfail_repository_rejects_environment_scope_mismatch(tmp_path: Path, monkeypatch) -> None:
+    _repo_scope_fixture(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "zulqarnain106612-cpu/Trade-Bot")
+    with pytest.raises(DiagnosticError, match="does not match the repository policy"):
+        ci_diagnostics._repo_slug()
+
+
+def test_prfail_repository_fails_closed_without_scope_config(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "scripts").mkdir(parents=True)
+    (tmp_path / "scripts/ci_diagnostics.py").write_text("# fixture\\n", encoding="utf-8")
+    ci_diagnostics.__file__ = str(tmp_path / "scripts/ci_diagnostics.py")
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    with pytest.raises(DiagnosticError, match="configuration is missing or invalid"):
+        ci_diagnostics._repo_slug()
