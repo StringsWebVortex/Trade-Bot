@@ -92,6 +92,7 @@ class TestInventoryIsTotal:
             "push_files",
             "delete_file",
             "merge_pull_request",
+            "enable_pr_auto_merge",
             "create_repository",
             "fork_repository",
             "pull_request_review_write",
