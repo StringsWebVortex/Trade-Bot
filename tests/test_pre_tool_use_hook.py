@@ -388,7 +388,7 @@ class TestBranchAndBoundaryWrites:
         )
         assert decision["permissionDecision"] == "allow"
 
-    @pytest.mark.parametrize("branch", ["main", "master", "", None])
+    @pytest.mark.parametrize("branch", ["main", "master", "refs/heads/main", "origin/main", "main ", "", None])
     def test_writes_without_a_feature_branch_are_denied(self, branch: str | None) -> None:
         args = {
             "repository_full_name": REPO,
