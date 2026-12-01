@@ -52,13 +52,15 @@ The blocking QE gate set includes the structural scaffold contract and registry 
 
 The repository CI workflow retains the merge-queue trigger, Python lint, six-shard Python tests, aggregate 99% coverage floors, architecture governance, frontend tests/browser E2E/build, and the all-jobs-green gate. These checks remain authoritative; local test/build/lint execution is not a substitute.
 
-## Invocation
+## Human-maintainer invocation
 
 ```bash
 python scripts/claude/validate_scaffold.py
 python .claude/skills/quality-engineering/scripts/qe_gate.py --only gate-scaffold-contract
 python .claude/skills/quality-engineering/scripts/qe_gate.py --json
 ```
+
+These commands are for human maintainers in a trusted checkout; automated agents use the PostToolUse gate and CI report route instead.
 
 Exit codes for the scaffold validator: 0 means the contract passes; 1 means one or more violations; 2 means invocation or repository-root error.
 
