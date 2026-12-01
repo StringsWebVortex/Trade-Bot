@@ -18,8 +18,10 @@ scripts, so the suite exercises them without spawning a process (GOV-016).
 * ``session_start`` SessionStart. The recovery summary, rebuilt from disk.
 * ``post_bash``     PostToolUse(Bash). A ``git commit`` is verified and
                     recorded against the active task.
-* ``git_guard``     Called by the repository PreToolUse hook: guarded Git
-                    operations that have no task authorization.
+* ``git_guard``     Legacy direct helper for local Git task authorization.
+                    The active GitHub-only PreToolUse hook denies local Git
+                    commands before shell execution, so this helper is not
+                    part of the active repository tool route.
 
 No active task in the worktree makes every hook a no-op, so sessions that do
 not use the protocol are unaffected. Apart from PreCompact's deliberate
