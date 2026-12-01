@@ -185,11 +185,23 @@ def valid_tree(root: Path) -> None:
             }
         ),
     )
-    write(
-        root,
-        ".claude/agents/reviewer.md",
-        "---\nname: reviewer\ndescription: Read-only review agent\ntools: Read, Grep\nmodel: sonnet\n---\nReview.\n",
-    )
+    agent_tools = {
+        "async-security-reviewer": "mcp__github__get_file_contents, mcp__github__search_code",
+        "auditor": "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read",
+        "context-gatherer": "mcp__github__get_file_contents, mcp__github__search_code",
+        "debugger": "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__create_or_update_file, Bash",
+        "editor": "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__create_or_update_file",
+        "explorer": "mcp__github__get_file_contents, mcp__github__search_code",
+        "fixer": "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__create_or_update_file, Bash",
+        "reviewer": "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read",
+        "test-runner": "mcp__github__get_file_contents, mcp__github__search_code, Bash",
+    }
+    for name, tools in agent_tools.items():
+        write(
+            root,
+            f".claude/agents/{name}.md",
+            f"---\\nname: {name}\\ndescription: Test agent\\ntools: {tools}\\nmodel: sonnet\\n---\\nReview.\\n",
+        )
     write(
         root,
         ".claude/skills/quality-engineering/SKILL.md",
