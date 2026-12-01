@@ -26,6 +26,20 @@ DIFF_HEADER_RE = re.compile(r"^diff --git a/(\S+) b/(\S+)$")
 PROTECTED_PATCH_PATHS = frozenset(
     {
         ".github/CODEOWNERS",
+        "CODEOWNERS",
+        "CONTRIBUTING.md",
+        "pyproject.toml",
+        ".gitignore",
+        "Dockerfile",
+        ".githooks/reference-transaction",
+        "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
+        "scripts/claude/validate_scaffold.py",
+        "tests/claude/test_scaffold_validator.py",
+        "tests/claude/test_quality_gate_hook.py",
+        "tests/claude/test_observation_failure_hook.py",
+        "tests/claude/test_observation_write_evidence.py",
+        "config/quality_registry.schema.json",
+        "config/quality_registry.d/REG-1712.json",
         ".mcp.json",
         "config/observation_boundary.json",
         "config/command_policy.json",
@@ -52,7 +66,10 @@ PROTECTED_PATCH_PATHS = frozenset(
         "AGENTS.md",
     }
 )
-PROTECTED_PATCH_PREFIXES = (".claude/", ".github/workflows/", "src/agent_control/")
+PROTECTED_PATCH_PREFIXES = (
+    ".claude/", ".github/workflows/", "src/agent_control/", ".githooks/",
+    "scripts/claude/", "docs/claude-scaffold/", "tests/claude/", "tests/agent_control/",
+)
 
 
 def is_protected_patch_path(relative: str) -> bool:
