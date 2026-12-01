@@ -121,7 +121,15 @@ def _remote_write_result(payload: dict[str, Any]) -> dict[str, Any]:
         return _block("GitHub write result has malformed tool input; the write cannot be verified.")
     path = tool_input.get("path")
     branch = tool_input.get("branch")
-    if not isinstance(path, str) or not path.strip() or Path(path).is_absolute() or ".." in Path(path).parts:
+    normalized_path = path.replace("\\\\", "/") if isinstance(path, str) else ""
+    if (
+        not isinstance(path, str)
+        or not path.strip()
+        or path != normalized_path
+        or normalized_path.startswith("/")
+        or re.match(r"^[A-Za-z]:", normalized_path)
+        or ".." in normalized_path.split("/")
+    ):
         return _block("GitHub write result has an unsafe or missing repository path.")
     if not isinstance(branch, str) or not branch.strip() or branch != branch.strip() or branch.startswith(("refs/", "origin/")) or branch in {"main", "master"}:
         return _block("GitHub write result is not bound to a named feature branch.")
