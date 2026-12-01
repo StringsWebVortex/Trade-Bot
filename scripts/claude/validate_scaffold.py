@@ -408,7 +408,7 @@ class ScaffoldValidator:
         runner_path = self.root / ".claude/skills/quality-engineering/scripts/qe_gate.py"
         if runner_path.is_file():
             runner_source = runner_path.read_text(encoding="utf-8")
-            registered = set(re.findall(r'@_register\\(["\\']([^"\\']+)["\\']\\)', runner_source))
+            registered = set(re.findall(r'@_register\(["\']([^"\']+)["\']\)', runner_source))
             missing_runners = required_gate_ids - registered
             if missing_runners:
                 self.error(".claude/skills/quality-engineering/scripts/qe_gate.py", f"required gate runners are not registered: {sorted(missing_runners)}")
