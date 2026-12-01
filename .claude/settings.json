@@ -37,7 +37,6 @@
       "mcp__github__run_secret_scanning",
       "mcp__github__sub_issue_write",
       "mcp__github__disable_pr_auto_merge",
-      "mcp__github__enable_pr_auto_merge",
       "mcp__github__add_comment_to_pending_review",
       "mcp__github__create_or_update_file",
       "mcp__github__add_issue_comment",
