@@ -16,6 +16,9 @@ def write(root: Path, relative: str, content: str) -> None:
 def valid_tree(root: Path) -> None:
     files = (
         "CLAUDE.md",
+        "audit/codebase_index.md",
+        "scripts/index.sh",
+        "tests/test_codebase_index.py",
         ".claude/hooks/pre_tool_use.py",
         ".claude/hooks/_gh_contract.py",
         ".claude/hooks/observation_gate.py",
@@ -249,6 +252,12 @@ Review.
         ".github/workflows/ci.yml",
         "merge_group:\npull_request:\npython-lint:\npython-tests:\npython-coverage-floors:\narchitecture:\nfrontend:\nCI gate (all jobs green)\nruff check .\ncoverage report -m\nnpm test\nnpm run test:browser\nnpm run build\n",
     )
+    write(
+        root,
+        "audit/codebase_index.md",
+        "## Agent Scaffold and Control Plane\nStringsWebVortex/Trade-Bot\n.claude/settings.json\n.claude/hooks/pre_tool_use.py\nscripts/claude/validate_scaffold.py\ntests/claude/\n",
+    )
+    write(root, "scripts/index.sh", "## Agent Scaffold and Control Plane\n")
     write(
         root,
         ".claude/skills/quality-engineering/SKILL.md",
