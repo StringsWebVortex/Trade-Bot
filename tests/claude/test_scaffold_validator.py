@@ -320,7 +320,7 @@ Review.
                 "github_only_route": {
                     "enabled": True,
                     "unknown_tool_policy": "deny",
-                    "repository": "zulqarnain106612-cpu/Trade-Bot",
+                    "repository": "StringsWebVortex/Trade-Bot",
                 },
                 "protected_boundary_paths": [
                     ".github/workflows", ".github/CODEOWNERS", "common/command_schema.py",
