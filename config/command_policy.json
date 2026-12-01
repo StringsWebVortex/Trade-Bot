@@ -33,7 +33,7 @@
   "ci_log_access": {
     "enabled": true,
     "_note": "The .github/workflows/ci-diagnostics.yml collector publishes the finalized filtered report. Use only ./scripts/prfail --pr <PR_NUMBER>; direct Actions data, annotations, logs, artifacts, check results, local check execution, and legacy PR-comment reads remain blocked.",
-    "message": "THAPPAR \u2014 CI DIAGNOSTIC ACCESS BLOCKED. Use only: ./scripts/prfail --pr <PR_NUMBER>. Direct or alternative diagnostic retrieval is prohibited.",
+    "message": "THAPPAR — CI DIAGNOSTIC ACCESS BLOCKED. Use only: ./scripts/prfail --pr <PR_NUMBER>. Direct or alternative diagnostic retrieval is prohibited.",
     "_hard_deny_note": "Raw check/log reads are denied before the allowlist. Only the exact ./scripts/prfail --pr <positive-decimal> command is exempt; local check wrappers and shell wrappers are not implemented.",
     "hard_deny_patterns": [
       "\\bgh\\s+(pr|run|repo)\\b[^|]*--json\\b[^|]*\\b(statusCheckRollup|checkRuns|checkSuites|jobs|workflowRuns)\\b",
@@ -161,5 +161,5 @@
     "ci_notice_route": "./scripts/prfail --pr <PR_NUMBER> (finalized filtered Check Run report)",
     "pr_comment_reads": "deny (pull_request_read method=get_comments is refused)"
   },
-  "_removed_sections_note": "SCR-006: bounded_output, observation_boundary and ci_observability had no consumer; the hooks read config/observation_boundary.json (80-line limits). CI live-watch bans live in ci_log_access and common/command_schema.py."
+  "_removed_sections_note": "Historical note reconciled: the active PreToolUse and PostToolUse hooks consume config/observation_boundary.json; common.command_schema consumes the CI and local-check command policies. Legacy duplicate-delivery enforcement remains intentionally disabled pending its separate registry-backed host contract."
 }
