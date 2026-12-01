@@ -228,13 +228,13 @@ Review.
     write(
         root,
         ".claude/skills/quality-engineering/scripts/qe_gate.py",
-        '@_register("gate-scaffold-contract")\\ndef gate_scaffold_contract(): pass\\n'
-        '@_register("gate-registry-evidence")\\ndef gate_registry_evidence(): pass\\n',
+        '@_register("gate-scaffold-contract")\ndef gate_scaffold_contract(): pass\n'
+        '@_register("gate-registry-evidence")\ndef gate_registry_evidence(): pass\n',
     )
     write(
         root,
         ".github/workflows/ci.yml",
-        "merge_group:\\npull_request:\\npython-lint:\\npython-tests:\\npython-coverage-floors:\\narchitecture:\\nfrontend:\\nCI gate (all jobs green)\\nruff check .\\ncoverage report -m\\nnpm test\\nnpm run test:browser\\nnpm run build\\n",
+        "merge_group:\npull_request:\npython-lint:\npython-tests:\npython-coverage-floors:\narchitecture:\nfrontend:\nCI gate (all jobs green)\nruff check .\ncoverage report -m\nnpm test\nnpm run test:browser\nnpm run build\n",
     )
     write(
         root,
