@@ -23,7 +23,7 @@ Run Trade-Bot work in one managed Claude Code cloud session where GitHub MCP is 
 ## What the repository enforces
 
 - `.claude/settings.json` denies native tools and known alternate MCP server families.
-- The wildcard `PreToolUse` hook is the code-owned default-deny gate. Only exact allowlisted GitHub MCP tool names and explicitly scoped Trade-Bot requests can proceed.
+- The wildcard `PreToolUse` hook is the code-owned default-deny gate. Only exact allowlisted GitHub MCP tool names and explicitly scoped StringsWebVortex/Trade-Bot requests can proceed.
 - Unknown/future tool names, unscoped or cross-repository requests, CI run/log/artifact/check/status routes, protected policy changes, unsafe branch writes, and destructive operations are denied.
 - Successful tool output is passed through the wildcard observation hook before Claude receives it.
 
