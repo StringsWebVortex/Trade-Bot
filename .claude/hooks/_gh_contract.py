@@ -236,19 +236,72 @@ CONTRACTS: dict[str, str] = {
 
 # Tools explicitly denied. All values must be non-empty reason strings.
 DENIED_TOOLS: dict[str, str] = {
-    "push_files": "Direct multi-file push bypasses the write-budget and delta-patch contract.",
-    "delete_file": "File deletion requires a governance review outside this session.",
+    "push_files": "Blind multi-file overwrite is denied; use one SHA-bound file write.",
+    "delete_file": "Destructive file deletion is denied by the repository write contract.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
     "create_repository": "Repository creation requires explicit owner approval.",
     "fork_repository": "Repository forking requires explicit owner approval.",
     "pull_request_review_write": "Review submission is a human-only action.",
 }
 
-# Full verified inventory: every tool the connected server exposes.
-# Must equal the union of CONTRACTS and DENIED_TOOLS keys.
-VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(CONTRACTS) | frozenset(DENIED_TOOLS)
+# Captured independently from the connected server's tools/list response.
+# Keep this literal inventory separate from CONTRACTS and DENIED_TOOLS so a
+# newly exposed server tool cannot become authorized by changing those maps.
+VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(
+    {
+        "actions_get",
+        "actions_list",
+        "actions_run_trigger",
+        "add_comment_to_pending_review",
+        "add_issue_comment",
+        "add_reply_to_pull_request_comment",
+        "create_branch",
+        "create_or_update_file",
+        "create_repository",
+        "delete_file",
+        "disable_pr_auto_merge",
+        "enable_pr_auto_merge",
+        "fork_repository",
+        "get_check_run",
+        "get_commit",
+        "get_file_contents",
+        "get_job_logs",
+        "get_label",
+        "get_latest_release",
+        "get_me",
+        "get_release_by_tag",
+        "get_tag",
+        "get_team_members",
+        "get_teams",
+        "get_workflow_run_logs",
+        "issue_read",
+        "issue_write",
+        "list_branches",
+        "list_commits",
+        "list_issue_fields",
+        "list_issue_types",
+        "list_issues",
+        "list_pull_requests",
+        "list_releases",
+        "list_repository_collaborators",
+        "list_tags",
+        "list_workflow_run_artifacts",
+        "merge_pull_request",
+        "pull_request_read",
+        "pull_request_review_write",
+        "push_files",
+        "request_copilot_review",
+        "resolve_review_thread",
+        "run_secret_scanning",
+        "sub_issue_write",
+        "unresolve_review_thread",
+        "update_issue_comment",
+        "update_pull_request",
+        "update_pull_request_branch",
+    }
+)
 
 
 def unresolved_tools() -> frozenset[str]:
-    """Return tools in VERIFIED_SERVER_TOOLS not covered by any contract or denial."""
+    """Return verified server tools without an explicit allow/deny decision."""
     return VERIFIED_SERVER_TOOLS - frozenset(CONTRACTS) - frozenset(DENIED_TOOLS)
