@@ -121,7 +121,7 @@ def _remote_write_result(payload: dict[str, Any]) -> dict[str, Any]:
         return _block("GitHub write result has malformed tool input; the write cannot be verified.")
     path = tool_input.get("path")
     branch = tool_input.get("branch")
-    normalized_path = path.replace("\\\\", "/") if isinstance(path, str) else ""
+    normalized_path = path.replace("\\", "/") if isinstance(path, str) else ""
     if (
         not isinstance(path, str)
         or not path.strip()
