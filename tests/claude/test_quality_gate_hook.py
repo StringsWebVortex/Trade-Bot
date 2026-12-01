@@ -243,7 +243,7 @@ def test_remote_github_write_to_protected_branch_alias_is_rejected(monkeypatch, 
     assert json.loads(output.getvalue())["decision"] == "block"
 
 
-@pytest.mark.parametrize("path", ["..\\\\outside.py", "C:\\\\outside.py", "/outside.py"])
+@pytest.mark.parametrize("path", ["..\\outside.py", "C:\\outside.py", "/outside.py"])
 def test_remote_github_write_rejects_cross_platform_paths(monkeypatch, path):
     hook = load_hook()
     monkeypatch.setattr(
