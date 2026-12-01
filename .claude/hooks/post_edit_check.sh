@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse hook: lint the exact content submitted through the GitHub MCP write route.
 set -u
-PROJECT="$CLAUDE_PROJECT_DIR"
+PROJECT="$(printenv CLAUDE_PROJECT_DIR 2>/dev/null || true)"
 [ -n "$PROJECT" ] || PROJECT="$(pwd)"
 FRONTEND="$PROJECT/frontend"
 input="$(cat)"
@@ -22,7 +22,7 @@ file="$(printf '%s' "$metadata" | python3 -c 'import json,sys; print(json.load(s
 has_content="$(printf '%s' "$metadata" | python3 -c 'import json,sys; print(isinstance(json.load(sys.stdin).get("content"), str))' 2>/dev/null)"
 [ -n "$file" ] || exit 2
 case "$file" in
-  /*|../*|*/../*|*/..)
+  /*|.|..|../*|*/../*|*/..)
     printf 'Lint refused unsafe repository path: %s\n' "$file" >&2
     exit 2
     ;;
