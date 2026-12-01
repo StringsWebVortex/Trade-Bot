@@ -7,6 +7,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+
 try:
     import jsonschema
 except ImportError:  # the project declares jsonschema; absence is a broken gate runtime
