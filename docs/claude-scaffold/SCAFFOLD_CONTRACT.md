@@ -13,7 +13,7 @@ This document describes the active, repository-loaded contract. The authoritativ
 | PreCompact | * | Persist and verify an active-task checkpoint before compaction |
 | Stop | none | Block completion while an active task fails its completion predicates |
 | PostToolUse | mcp__github__create_or_update_file | Run the post-edit check |
-| PostToolUse | mcp__github__create_or_update_file | Run the blocking QE quality gate |
+| PostToolUse | mcp__github__create_or_update_file | Verify the remote commit SHA and hand off to CI QE gates |
 
 A hook error or malformed input must not turn an unapproved tool call into an allow decision. The observation boundary has no runtime off switch; the JSON enabled field is documentary.
 
@@ -48,7 +48,7 @@ A hook error or malformed input must not turn an unapproved tool call into an al
 
 ## Quality gates
 
-The blocking QE gate set includes the structural scaffold contract and registry evidence audit. The PostToolUse quality adapter executes the configured QE gates and blocks the turn when a blocking gate fails or its result cannot be verified. The scaffold validator checks settings wiring, agent/skill frontmatter, tool inventory totality, policy permissions, protected paths, and CI wiring without executing hook commands.
+The blocking CI QE gate set includes the structural scaffold contract and registry evidence audit. The PostToolUse adapters lint the exact submitted content and verify the remote commit SHA. The required CI workflow executes the configured blocking QE gates against the actual pushed branch. The scaffold validator checks settings wiring, agent/skill frontmatter, tool inventory totality, policy permissions, protected paths, and CI wiring without executing hook commands.
 
 The repository CI workflow retains the merge-queue trigger, Python lint, six-shard Python tests, aggregate 99% coverage floors, architecture governance, frontend tests/browser E2E/build, and the all-jobs-green gate. These checks remain authoritative; local test/build/lint execution is not a substitute.
 
