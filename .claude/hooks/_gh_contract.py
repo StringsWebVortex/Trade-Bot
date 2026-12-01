@@ -190,6 +190,8 @@ def _pr_number_from_url(url: str) -> int | None:
 # Tools allowed with specific routing contracts.
 CONTRACTS: dict[str, str] = {
     "create_or_update_file": "write-budget + delta-patch route",
+    "search_code": "repository-scoped code search; explicit repository required",
+    "create_pull_request": "pull request creation restricted to main as base",
     "get_file_contents": "read with target narrowing; CI URLs return verdict",
     "pull_request_read": "CI check-status methods return verdict",
     "get_workflow_run_logs": "CI log — verdict only",
@@ -257,6 +259,8 @@ VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(
         "add_reply_to_pull_request_comment",
         "create_branch",
         "create_or_update_file",
+        "search_code",
+        "create_pull_request",
         "create_repository",
         "delete_file",
         "disable_pr_auto_merge",
