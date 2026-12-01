@@ -17,6 +17,7 @@ import io
 import zipfile
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts import ci_diagnostics
@@ -462,7 +463,7 @@ def test_report_for_a_previous_head_sha_is_rejected(monkeypatch, capsys) -> None
     assert captured.out == ""
     assert "stale" in captured.err
 
-def _repo_scope_fixture(tmp_path: Path, repository: str = "StringsWebVortex/Trade-Bot") -> None:
+def _repo_scope_fixture(tmp_path: Path, monkeypatch, repository: str = "StringsWebVortex/Trade-Bot") -> None:
     (tmp_path / "scripts").mkdir(parents=True, exist_ok=True)
     (tmp_path / "scripts/ci_diagnostics.py").write_text("# fixture\\n", encoding="utf-8")
     config_dir = tmp_path / "config"
@@ -471,11 +472,11 @@ def _repo_scope_fixture(tmp_path: Path, repository: str = "StringsWebVortex/Trad
         json.dumps({"github_only_route": {"repository": repository}}),
         encoding="utf-8",
     )
-    ci_diagnostics.__file__ = str(tmp_path / "scripts/ci_diagnostics.py")
+    monkeypatch.setattr(ci_diagnostics, "__file__", str(tmp_path / "scripts/ci_diagnostics.py"))
 
 
 def test_prfail_repository_uses_policy_config_not_local_origin(tmp_path: Path, monkeypatch) -> None:
-    _repo_scope_fixture(tmp_path)
+    _repo_scope_fixture(tmp_path, monkeypatch)
     monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
     monkeypatch.setattr(
         ci_diagnostics.subprocess,
@@ -501,7 +502,7 @@ def test_prfail_repository_rejects_environment_scope_mismatch(tmp_path: Path, mo
 def test_prfail_repository_fails_closed_without_scope_config(tmp_path: Path, monkeypatch) -> None:
     (tmp_path / "scripts").mkdir(parents=True)
     (tmp_path / "scripts/ci_diagnostics.py").write_text("# fixture\\n", encoding="utf-8")
-    ci_diagnostics.__file__ = str(tmp_path / "scripts/ci_diagnostics.py")
+    monkeypatch.setattr(ci_diagnostics, "__file__", str(tmp_path / "scripts/ci_diagnostics.py"))
     monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
     with pytest.raises(DiagnosticError, match="configuration is missing or invalid"):
         ci_diagnostics._repo_slug()
