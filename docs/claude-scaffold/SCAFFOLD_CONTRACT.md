@@ -1,6 +1,6 @@
 # Claude agent scaffold contract
 
-This document describes the active, repository-loaded contract. The authoritative settings file is .claude/settings.json; .claude/hooks/settings.json is legacy reference data and is not merged by Claude Code.
+This document describes the active, repository-loaded contract. The authoritative settings file is .claude/settings.json; .claude/hooks/settings.json is legacy reference data and is not merged by Claude Code. The scaffold validator is intentionally structural and read-only: it does not execute hook commands. Runtime behavior is verified separately by hook regression tests and the required CI workflow.
 
 ## Runtime hook lifecycle
 
@@ -65,6 +65,9 @@ These commands are for human maintainers in a trusted checkout; automated agents
 Exit codes for the scaffold validator: 0 means the contract passes; 1 means one or more violations; 2 means invocation or repository-root error.
 
 ## Explicit non-goals
+
+- The structural validator does not claim runtime effectiveness by registration alone; runtime adapters must remain covered by behavioral tests and CI.
+- The Phase 0 baseline records the change-plan schema's known limitations. This scaffold pass does not silently redesign that separate plan contract.
 
 - Does not execute exchange requests, place orders, access production credentials, mutate databases, or change trading behavior.
 - Does not claim that a registered hook is effective unless its runtime behavior is covered by tests and CI.
