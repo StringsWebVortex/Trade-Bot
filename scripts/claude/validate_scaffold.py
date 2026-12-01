@@ -250,7 +250,7 @@ class ScaffoldValidator:
 
         required_tool_hooks = (
             ("Edit|Write|MultiEdit", "post_edit_check.sh"),
-            ("Write|Edit", "quality_gate.py"),
+            ("Edit|Write|MultiEdit", "quality_gate.py"),
         )
         for matcher_name, script in required_tool_hooks:
             wired = any(
