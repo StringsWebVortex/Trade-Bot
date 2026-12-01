@@ -539,7 +539,11 @@ class ScaffoldValidator:
         if not isinstance(ci_access, dict) or ci_access.get("enabled") is not True:
             self.error(relative, "CI diagnostic access policy must remain enabled")
             return
-        denied = set(ci_access.get("denied_tool_patterns", []))
+        raw_denied = ci_access.get("denied_tool_patterns")
+        if not isinstance(raw_denied, list) or not all(isinstance(item, str) for item in raw_denied):
+            self.error(relative, "denied_tool_patterns must be a list of strings")
+            return
+        denied = set(raw_denied)
         required_denials = {
             "mcp__*__*job*log*",
             "mcp__*__*workflow*log*",
