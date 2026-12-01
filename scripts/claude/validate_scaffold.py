@@ -527,6 +527,29 @@ class ScaffoldValidator:
                 if token not in source:
                     self.error(".claude/hooks/observation_gate.py", f"required observation contract is missing: {token}")
 
+    def check_command_policy(self) -> None:
+        relative = "config/command_policy.json"
+        config = self.read_json(relative)
+        if config is None:
+            return
+        local_checks = config.get("local_checks")
+        if not isinstance(local_checks, dict) or local_checks.get("enabled") is not False:
+            self.error(relative, "agent-local checks must remain disabled; GitHub Actions is the execution path")
+        ci_access = config.get("ci_log_access")
+        if not isinstance(ci_access, dict) or ci_access.get("enabled") is not True:
+            self.error(relative, "CI diagnostic access policy must remain enabled")
+            return
+        denied = set(ci_access.get("denied_tool_patterns", []))
+        required_denials = {
+            "mcp__*__*job*log*",
+            "mcp__*__*workflow*log*",
+            "mcp__*__*workflow*artifact*",
+            "mcp__*__*check*run*",
+        }
+        missing = required_denials - denied
+        if missing:
+            self.error(relative, f"CI diagnostic tool denials are incomplete: {sorted(missing)}")
+
     def check_codebase_index(self) -> None:
         index_path = self.root / "audit/codebase_index.md"
         script_path = self.root / "scripts/index.sh"
@@ -578,6 +601,7 @@ class ScaffoldValidator:
         self.check_agents()
         self.check_skill()
         self.check_qe_config()
+        self.check_command_policy()
         self.check_codebase_index()
         self.check_observation_boundary()
         self.check_ci_workflow()
