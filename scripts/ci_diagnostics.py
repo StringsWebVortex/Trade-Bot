@@ -954,9 +954,7 @@ def _collect() -> int:
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
     if os.environ.get("GITHUB_ACTIONS", "").lower() != "true":
         raise DiagnosticError("collector execution is restricted to GitHub Actions runners")
-    slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug):
-        raise DiagnosticError("GITHUB_REPOSITORY is missing or malformed")
+    slug = _repo_slug()
 
     if event_name == "workflow_run":
         trigger = event.get("workflow_run")
