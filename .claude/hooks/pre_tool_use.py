@@ -218,7 +218,7 @@ def _get_ci_verdict(hint: int | None = None) -> str:
             return CI_LOG_REFUSAL
         return str(ci_verdict.verdict(hint))
     except Exception as exc:
-        return f"CI diagnostic verdict unavailable; raw CI data remains denied ({type(exc).__name__})."
+        return f"ci verdict unavailable: raw CI data remains denied ({type(exc).__name__})."
 
 
 def _extract_pr_hint(tool_input: dict[str, Any]) -> int | None:
@@ -342,7 +342,10 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
     if base_tool in {"pull_request_read", "issue_read"}:
         method = str(tool_input.get("method", ""))
         if base_tool == "pull_request_read" and method in _CI_METHODS:
-            return {"permissionDecision": "deny", "permissionDecisionReason": _get_ci_verdict(_extract_pr_hint(tool_input))}
+            verdict = _get_ci_verdict(_extract_pr_hint(tool_input))
+            if verdict == CI_LOG_REFUSAL:
+                verdict = f"{verdict} Requested method: {method}."
+            return {"permissionDecision": "deny", "permissionDecisionReason": verdict}
         if method in _WHOLE_REPORT_METHODS:
             return {"permissionDecision": "deny", "permissionDecisionReason": f"GitHub MCP method '{method}' is denied by the repository observation boundary."}
         if method not in {"get", "get_pr_info", "get_issue"}:
