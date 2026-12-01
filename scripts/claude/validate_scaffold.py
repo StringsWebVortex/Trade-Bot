@@ -21,6 +21,7 @@ REQUIRED_FILES = (
     ".claude/hooks/completion_gate.py",
     ".claude/hooks/task_lifecycle.py",
     ".claude/hooks/post_edit_check.py",
+    ".claude/hooks/post_edit_check.sh",
     ".claude/hooks/quality_gate.py",
     ".claude/skills/quality-engineering/SKILL.md",
     ".claude/skills/quality-engineering/qe.config.json",
@@ -246,6 +247,23 @@ class ScaffoldValidator:
         )
         if not bash_lifecycle:
             self.error(f"{relative}:hooks.PostToolUse", "Bash task-lifecycle hook is required")
+
+        required_tool_hooks = (
+            ("Edit|Write|MultiEdit", "post_edit_check.sh"),
+            ("Write|Edit", "quality_gate.py"),
+        )
+        for matcher_name, script in required_tool_hooks:
+            wired = any(
+                isinstance(entry, dict)
+                and entry.get("matcher") == matcher_name
+                and any(
+                    isinstance(item, dict) and script in str(item.get("command", ""))
+                    for item in entry.get("hooks", [])
+                )
+                for entry in hooks.get("PostToolUse", [])
+            )
+            if not wired:
+                self.error(f"{relative}:hooks.PostToolUse", f"{matcher_name} hook for {script} is required")
 
         permissions = settings.get("permissions")
         if not isinstance(permissions, dict):
