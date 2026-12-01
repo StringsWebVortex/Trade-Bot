@@ -232,7 +232,6 @@ CONTRACTS: dict[str, str] = {
     "run_secret_scanning": "secret scanning allowed",
     "sub_issue_write": "sub-issue write allowed",
     "disable_pr_auto_merge": "PR auto-merge disable allowed",
-    "enable_pr_auto_merge": "PR auto-merge enable allowed",
     "add_comment_to_pending_review": "pending review comment allowed",
 }
 
@@ -241,6 +240,7 @@ DENIED_TOOLS: dict[str, str] = {
     "push_files": "Blind multi-file overwrite is denied; use one SHA-bound file write.",
     "delete_file": "Destructive file deletion is denied by the repository write contract.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
+    "enable_pr_auto_merge": "Enabling auto-merge is a merge action and is denied pending human approval.",
     "create_repository": "Repository creation requires explicit owner approval.",
     "fork_repository": "Repository forking requires explicit owner approval.",
     "pull_request_review_write": "Review submission is a human-only action.",
