@@ -224,25 +224,22 @@ def _pages(path: str, key: str) -> list[dict[str, Any]]:
 
 
 def _repo_slug() -> str:
-    configured = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    if configured and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", configured):
-        return configured
+    """Return the repository identity pinned by the active observation boundary."""
     root = Path(__file__).resolve().parents[1]
+    config_path = root / "config" / "observation_boundary.json"
     try:
-        proc = subprocess.run(
-            ["git", "remote", "get-url", "origin"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=8,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise DiagnosticError("Cannot determine the GitHub repository") from exc
-    if proc.returncode != 0:
-        raise DiagnosticError("Cannot determine the GitHub repository")
-    return github_slug(proc.stdout)
-
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        expected = config["github_only_route"]["repository"]
+    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise DiagnosticError("Repository scope configuration is missing or invalid") from exc
+    if not isinstance(expected, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", expected):
+        raise DiagnosticError("Repository scope configuration is malformed")
+    configured = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if configured:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", configured) or configured != expected:
+            raise DiagnosticError("GITHUB_REPOSITORY does not match the repository policy")
+        return configured
+    return expected
 
 def github_slug(url: str, remote: str = "origin") -> str:
     """owner/name of a GitHub remote URL (https or ssh)."""
