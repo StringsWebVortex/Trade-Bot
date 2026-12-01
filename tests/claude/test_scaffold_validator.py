@@ -24,6 +24,7 @@ def valid_tree(root: Path) -> None:
         ".claude/hooks/completion_gate.py",
         ".claude/hooks/task_lifecycle.py",
         ".claude/hooks/post_edit_check.py",
+        ".claude/hooks/post_edit_check.sh",
         ".claude/hooks/quality_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
@@ -99,8 +100,17 @@ def valid_tree(root: Path) -> None:
                                 },
                                 {
                                     "type": "command",
-                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.py',
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.sh',
                                 },
+                            ],
+                        },
+                        {
+                            "matcher": "Write|Edit",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/quality_gate.py',
+                                }
                             ],
                         }
                     ],
