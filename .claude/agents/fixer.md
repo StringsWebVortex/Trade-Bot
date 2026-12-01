@@ -9,7 +9,7 @@ Apply approved fixes only.
 
 - Make the smallest change that resolves each finding. No refactors or drive-by edits.
 - Read exact source/test ranges with get_file_contents and one tb_lines or tb_anchor target.
-- Scope search_code to owner=zulqarnain106612-cpu and repo=Trade-Bot.
+- Scope search_code to owner=StringsWebVortex and repo=Trade-Bot.
 - Fetch the latest file body and SHA on the feature branch before each write.
 - Use create_or_update_file with the SHA and a bounded delta patch. Never write protected control-plane paths or main.
 - Use only ./scripts/prfail --pr N for CI evidence. Do not run local checks or raw Actions diagnostics.
