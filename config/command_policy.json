@@ -44,15 +44,16 @@
       "^\\s*\\./scripts/prfail\\s+--pr\\s+[1-9][0-9]*\\s*$"
     ],
     "denied_tool_patterns": [
-      "mcp__*__*workflow*log*",
-      "mcp__*__*workflow*artifact*",
-      "mcp__*__*workflow*job*",
-      "mcp__*__*workflow*run*",
-      "mcp__*__*check*run*",
-      "mcp__*__*check*suite*",
       "mcp__*__*annotation*",
       "mcp__*__*artifact*",
+      "mcp__*__*check*run*",
+      "mcp__*__*check*suite*",
+      "mcp__*__*job*log*",
       "mcp__*__*status*check*",
+      "mcp__*__*workflow*artifact*",
+      "mcp__*__*workflow*job*",
+      "mcp__*__*workflow*log*",
+      "mcp__*__*workflow*run*",
       "mcp__*__*workflow*step*"
     ],
     "denied_command_patterns": [
@@ -98,7 +99,7 @@
     ]
   },
   "local_checks": {
-    "enabled": true,
+    "enabled": false,
     "wrapper": "scripts/local_checks.py",
     "prepare_command": "DISABLED: superseded by ./scripts/prfail --pr <PR_NUMBER>",
     "run_command": "DISABLED: GitHub Actions is the sole test/build/check execution path.",
@@ -135,7 +136,8 @@
       "\\bgit\\s+diff\\b[^;&|]*--check\\b",
       "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?(?:typecheck|type-check|type-checks|lint:check)\\b"
     ],
-    "github_only": true
+    "github_only": true,
+    "disabled_reason": "Local test/build commands are not exposed to agents; GitHub Actions is the sole execution path."
   },
   "duplicate_delivery": {
     "enabled": false,
@@ -160,5 +162,5 @@
     "ci_notice_route": "./scripts/prfail --pr <PR_NUMBER> (finalized filtered Check Run report)",
     "pr_comment_reads": "deny (pull_request_read method=get_comments is refused)"
   },
-  "_removed_sections_note": "Historical note reconciled: the active PreToolUse and PostToolUse hooks consume config/observation_boundary.json; common.command_schema consumes the CI and local-check command policies. Legacy duplicate-delivery enforcement remains intentionally disabled pending its separate registry-backed host contract."
+  "_removed_sections_note": "Active PreToolUse and PostToolUse hooks consume config/observation_boundary.json; common.command_schema consumes the CI and local-check command policies. Local agent-side checks remain disabled; GitHub Actions is the sole test/build/check execution path. Legacy duplicate-delivery enforcement remains intentionally disabled pending its separate registry-backed host contract."
 }
