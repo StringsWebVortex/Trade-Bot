@@ -479,7 +479,7 @@ class ScaffoldValidator:
         else:
             if route.get("enabled") is not True or route.get("unknown_tool_policy") != "deny":
                 self.error(relative, "GitHub-only route must be enabled with unknown-tool deny")
-            if route.get("repository") != "zulqarnain106612-cpu/Trade-Bot":
+            if route.get("repository") != "StringsWebVortex/Trade-Bot":
                 self.error(relative, "GitHub-only route repository must match the governed repository")
         allowed_branch_bases = config.get("allowed_branch_bases")
         allowed_pr_bases = config.get("allowed_pull_request_bases")
