@@ -453,6 +453,14 @@ class TestWorkflowDispatchBoundary:
         assert decision["permissionDecision"] == "deny"
         assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
 
+    def test_workflow_dispatch_rejects_path_like_workflow_selector(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "../ci.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "deny"
+
+
     def test_workflow_dispatch_rejects_unapproved_ref(self) -> None:
         decision = decide(
             "mcp__github__actions_run_trigger",
