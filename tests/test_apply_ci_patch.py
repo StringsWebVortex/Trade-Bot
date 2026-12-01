@@ -50,6 +50,8 @@ def test_control_plane_and_diagnostic_contract_paths_are_protected() -> None:
         "config/command_policy.json",
         "config/quality_registry.d/REG-9999.json",
         "tests/test_arch_ignore_scoping.py",
+        "audit/codebase_index.md",
+        "tests/test_codebase_index.py",
     ):
         assert patcher.is_protected_patch_path(path)
 
