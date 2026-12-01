@@ -460,3 +460,12 @@ class TestWorkflowDispatchBoundary:
         )
         assert decision["permissionDecision"] == "deny"
         assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
+
+
+def test_update_pull_request_cannot_close_pr() -> None:
+    decision = decide(
+        "mcp__github__update_pull_request",
+        {**REPO, "pull_number": 565, "state": "closed"},
+    )
+    assert decision["permissionDecision"] == "deny"
+    assert "cannot close" in decision["permissionDecisionReason"]
