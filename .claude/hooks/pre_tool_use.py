@@ -355,7 +355,7 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
 
     if base_tool == "actions_run_trigger":
         workflow_value = tool_input.get("workflow_id") or tool_input.get("workflow_file") or ""
-        workflow = Path(str(workflow_value)).name
+        workflow = str(workflow_value).strip()
         ref_value = tool_input.get("ref") or ""
         ref = str(ref_value).removeprefix("refs/heads/")
         allowed_ref = ref in {"main", "claude/project-thread-96rsrm"} or bool(
