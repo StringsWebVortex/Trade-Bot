@@ -312,13 +312,14 @@ class TestCIBoundary:
 
 
 class TestBranchAndBoundaryWrites:
-    def test_feature_branch_can_be_created_from_main_only(self) -> None:
+    @pytest.mark.parametrize("base", ["main", "claude/project-thread-96rsrm"])
+    def test_feature_branch_can_be_created_from_an_approved_base(self, base: str) -> None:
         decision = decide(
             "mcp__github__create_branch",
             {
                 "repository_full_name": REPO,
                 "branch": "security/observation-boundary-test",
-                "from_branch": "main",
+                "from_branch": base,
             },
         )
         assert decision["permissionDecision"] == "allow"
@@ -327,18 +328,20 @@ class TestBranchAndBoundaryWrites:
         "args",
         [
             {"branch": "security/other-base", "from_branch": "legacy"},
+            {"branch": "security/unapproved", "from_branch": "another-feature"},
             {"branch": "main", "from_branch": "main"},
             {"branch": "", "from_branch": "main"},
+            {"branch": "security/with-sha", "from_branch": "main", "sha": "a" * 40},
         ],
     )
-    def test_branch_creation_from_non_main_or_arbitrary_sha_is_denied(self, args: dict) -> None:
+    def test_branch_creation_from_unapproved_base_or_invalid_name_is_denied(self, args: dict) -> None:
         assert_denied(
             "mcp__github__create_branch",
             {"repository_full_name": REPO, **args},
             contains="branch",
         )
 
-    def test_pull_request_must_target_main(self) -> None:
+    def test_pull_request_must_target_an_approved_base(self) -> None:
         assert_denied(
             "mcp__github__create_pull_request",
             {
@@ -347,8 +350,20 @@ class TestBranchAndBoundaryWrites:
                 "head": "security/observation-boundary",
                 "base": "another-feature",
             },
-            contains="target main",
+            contains="approved base branch",
         )
+
+    def test_stacked_pull_request_targeting_active_scaffold_branch_is_allowed(self) -> None:
+        decision = decide(
+            "mcp__github__create_pull_request",
+            {
+                "repository_full_name": REPO,
+                "title": "t",
+                "head": "security/observation-boundary",
+                "base": "claude/project-thread-96rsrm",
+            },
+        )
+        assert decision["permissionDecision"] == "allow"
 
     def test_ref_mutation_tools_are_not_in_the_verified_inventory(self) -> None:
         # update_ref and create_tree are not served here. They are refused as
