@@ -103,10 +103,15 @@ def valid_tree(root: Path) -> None:
                                     "type": "command",
                                     "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_gate.py',
                                 },
+                            ],
+                        },
+                        {
+                            "matcher": "Edit|Write|MultiEdit",
+                            "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.sh',
-                                },
+                                    "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.sh',
+                                }
                             ],
                         },
                         {
