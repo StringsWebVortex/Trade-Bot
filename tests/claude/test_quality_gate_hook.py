@@ -153,3 +153,90 @@ def test_missing_gate_runner_blocks(monkeypatch, tmp_path):
     monkeypatch.setattr(hook.sys, "stdout", output)
     hook.main()
     assert "gate runner is missing" in json.loads(output.getvalue())["reason"]
+
+def test_remote_github_write_requires_and_reports_commit_sha(monkeypatch):
+    hook = load_hook()
+    monkeypatch.setattr(
+        hook.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": "feature/verified"},
+                    "tool_response": {"commit": {"sha": "a" * 40}},
+                }
+            )
+        ),
+    )
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    result = json.loads(output.getvalue())["hookSpecificOutput"]["additionalContext"]
+    assert "src/example.py" in result
+    assert "feature/verified" in result
+    assert "a" * 40 in result
+    assert "./scripts/prfail --pr N" in result
+
+
+def test_remote_github_write_without_commit_sha_blocks(monkeypatch):
+    hook = load_hook()
+    monkeypatch.setattr(
+        hook.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": "feature/verified"},
+                    "tool_response": {"message": "updated"},
+                }
+            )
+        ),
+    )
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert json.loads(output.getvalue())["decision"] == "block"
+
+
+def test_remote_github_write_to_main_is_rejected(monkeypatch):
+    hook = load_hook()
+    monkeypatch.setattr(
+        hook.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": "main"},
+                    "tool_response": {"commit": {"sha": "b" * 40}},
+                }
+            )
+        ),
+    )
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert json.loads(output.getvalue())["decision"] == "block"
+
+
+def test_remote_github_write_rejects_traversal_path(monkeypatch):
+    hook = load_hook()
+    monkeypatch.setattr(
+        hook.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "../outside.py", "branch": "feature/verified"},
+                    "tool_response": {"commit": {"sha": "c" * 40}},
+                }
+            )
+        ),
+    )
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert json.loads(output.getvalue())["decision"] == "block"
