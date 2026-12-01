@@ -379,6 +379,22 @@ def _route_ci_tool(base_tool: str, tool_input: dict[str, Any]) -> dict[str, Any]
     return {"permissionDecision": "deny", "permissionDecisionReason": _get_ci_verdict(_extract_pr_hint(tool_input))}
 
 
+def _route_task(tool_input: dict[str, Any]) -> dict[str, Any]:
+    agent = tool_input.get("subagent_type")
+    prompt = tool_input.get("prompt")
+    description = tool_input.get("description")
+    if agent not in {
+        "async-security-reviewer", "auditor", "context-gatherer", "debugger",
+        "editor", "explorer", "fixer", "reviewer", "test-runner",
+    }:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "Task may spawn only one of the nine contracted specialist agents."}
+    if not isinstance(prompt, str) or not prompt.strip() or not isinstance(description, str) or not description.strip():
+        return {"permissionDecision": "deny", "permissionDecisionReason": "Task requires a non-empty description and scoped prompt."}
+    if tool_input.get("run_in_background") is True:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "Background agent runs are denied; use tracked foreground Task orchestration."}
+    return {"permissionDecision": "allow"}
+
+
 def _route_bash(tool_input: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
     command = tool_input.get("command", "")
     if not isinstance(command, str):
@@ -412,7 +428,8 @@ def _github_route_violation(event: dict[str, Any]) -> str:
     namespace, base_tool = _normal_tool(tool_name)
     if namespace == "native":
         if tool_name in _SAFE_NATIVE_TOOLS:
-            return ""
+            decision = _route_task(tool_input)
+            return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
         if tool_name == "Bash":
             policy = _load_policy()
             decision = _route_bash(tool_input, policy)
@@ -476,7 +493,7 @@ def main() -> None:
             else:
                 namespace, base_tool = _normal_tool(tool_name)
                 if namespace == "native" and tool_name in _SAFE_NATIVE_TOOLS:
-                    decision = {"permissionDecision": "allow"}
+                    decision = _route_task(tool_input)
                 elif namespace == "native" and tool_name == "Bash":
                     decision = _route_bash(tool_input, policy)
                 elif namespace != "github":
