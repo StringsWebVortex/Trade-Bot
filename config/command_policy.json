@@ -52,7 +52,6 @@
       "mcp__*__*check*suite*",
       "mcp__*__*annotation*",
       "mcp__*__*artifact*",
-      "mcp__*__*actions*",
       "mcp__*__*status*check*",
       "mcp__*__*workflow*step*"
     ],
