@@ -46,6 +46,7 @@
     "common/shell_exec.py",
     "config/command_policy.json",
     "config/observation_boundary.json",
+    "config/quality_registry.d/",
     "config/quality_registry.json",
     "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
     "docs/quality/REQUIREMENTS_TRACEABILITY.md",
