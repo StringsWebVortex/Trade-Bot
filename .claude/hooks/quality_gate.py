@@ -123,7 +123,7 @@ def _remote_write_result(payload: dict[str, Any]) -> dict[str, Any]:
     branch = tool_input.get("branch")
     if not isinstance(path, str) or not path.strip() or Path(path).is_absolute() or ".." in Path(path).parts:
         return _block("GitHub write result has an unsafe or missing repository path.")
-    if not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"}:
+    if not isinstance(branch, str) or not branch.strip() or branch != branch.strip() or branch.startswith(("refs/", "origin/")) or branch in {"main", "master"}:
         return _block("GitHub write result is not bound to a named feature branch.")
     sha = _extract_commit_sha(payload.get("tool_response"))
     if not sha:
