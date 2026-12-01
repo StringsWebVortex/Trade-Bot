@@ -83,3 +83,53 @@ def test_unrelated_tool_does_not_create_write_evidence(monkeypatch, tmp_path):
         }
     )
     assert not (tmp_path / ".claude/.hook-state/gh_blobs").exists()
+
+
+def test_pretool_target_is_handed_to_posttool_and_full_blob_is_retained(monkeypatch, tmp_path):
+    import importlib.util
+
+    pretool_path = ROOT / ".claude/hooks/pre_tool_use.py"
+    spec = importlib.util.spec_from_file_location("pre_tool_target_handoff", pretool_path)
+    pretool = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(pretool)
+    gate = load_hook()
+    monkeypatch.setattr(pretool, "ROOT", tmp_path)
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    tool_input = {
+        "owner": "zulqarnain106612-cpu",
+        "repo": "Trade-Bot",
+        "path": "src/example.py",
+        "ref": "feature/target",
+        "tb_lines": "2-3",
+    }
+    decision = pretool._route_github_tool("get_file_contents", tool_input, strict=True)
+    assert decision["permissionDecision"] == "allow"
+    assert "tb_lines" not in decision["updatedInput"]
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__get_file_contents",
+            "tool_input": decision["updatedInput"],
+            "tool_response": {"content": "a\\nb\\nc\\nd\\n", "sha": "full-blob-sha"},
+        }
+    )
+    block = result["hookSpecificOutput"]["updatedToolOutput"]
+    assert block == "2| b\\n3| c"
+    store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
+    assert store.get("src/example.py", "feature/target") == {
+        "body": "a\\nb\\nc\\nd\\n",
+        "sha": "full-blob-sha",
+    }
+
+
+def test_github_read_without_handoff_withholds_full_file(monkeypatch, tmp_path):
+    gate = load_hook()
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__get_file_contents",
+            "tool_input": {"path": "src/example.py", "ref": "main"},
+            "tool_response": {"content": "secret full file", "sha": "blob"},
+        }
+    )
+    assert "bounded read target missing" in result["hookSpecificOutput"]["updatedToolOutput"]
