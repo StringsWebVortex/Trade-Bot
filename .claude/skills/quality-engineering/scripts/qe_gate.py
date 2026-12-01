@@ -14,6 +14,7 @@ except ImportError:  # the project declares jsonschema; absence is a broken gate
 
 import qe_registry_refs as refs
 import qe_evidence
+from scripts.claude.validate_scaffold import ScaffoldValidator
 
 _REPO = Path(__file__).resolve().parents[4]
 _SKILL = Path(__file__).resolve().parents[1]
@@ -45,6 +46,21 @@ def _read_registry_entries(registry_path: str) -> list[dict]:
         return doc.get("entries", [])
     except (FileNotFoundError, json.JSONDecodeError):
         return []
+
+
+@_register("gate-scaffold-contract")
+def gate_scaffold_contract(config: dict) -> GateResult:
+    """Enforce the active agent scaffold's structural and runtime-wiring contract."""
+    del config
+    errors = ScaffoldValidator(_REPO).validate()
+    return GateResult(
+        passed=not errors,
+        blocking=True,
+        findings=errors,
+        detail="Claude agent scaffold structural and wiring contract passed"
+        if not errors
+        else f"{len(errors)} Claude scaffold contract violation(s)",
+    )
 
 
 @_register("gate-registry-evidence")
