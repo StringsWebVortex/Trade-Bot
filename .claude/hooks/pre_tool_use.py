@@ -386,6 +386,9 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
         return _route_write(tool_input)
 
     if base_tool == "update_pull_request":
+        requested_state = tool_input.get("state")
+        if requested_state not in (None, "open"):
+            return {"permissionDecision": "deny", "permissionDecisionReason": "The agent route may update an open PR but cannot close or otherwise change its state."}
         requested_base = tool_input.get("base") or tool_input.get("base_branch")
         allowed_bases = _BOUNDARY.get("allowed_pull_request_bases", [])
         if requested_base is not None and (not isinstance(allowed_bases, list) or requested_base not in allowed_bases):
