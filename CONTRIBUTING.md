@@ -2,7 +2,7 @@
 
 ## Automated-agent contract
 
-Claude Code agents must follow CLAUDE.md and the active .claude/settings.json policy. Agents use scoped GitHub MCP reads/search, Task-based specialist delegation, feature-branch SHA-bound writes, and the central PR verdict route. They do not run local tests, lint, types, builds, audit scripts, index scripts, arbitrary shell, or raw Actions diagnostics. Agents never merge or enable auto-merge.
+Claude Code agents must follow CLAUDE.md and the active .claude/settings.json policy. Agents use scoped GitHub MCP reads/search, Task-based specialist delegation, feature-branch SHA-bound writes, and the central PR verdict route. They do not run local tests, lint, types, builds, audit scripts, index scripts, arbitrary shell, or raw Actions diagnostics. Agents never merge, enable auto-merge, or close pull requests.
 
 ## Human-maintainer workflow
 
