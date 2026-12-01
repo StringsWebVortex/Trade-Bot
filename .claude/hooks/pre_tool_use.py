@@ -130,7 +130,8 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
 def _normal_path(value: Any) -> str:
     if not isinstance(value, str):
         return ""
-    return value.replace("\\", "/").strip().lstrip("./")
+    path = value.replace("\\", "/").strip()
+    return path[2:] if path.startswith("./") else path
 
 
 def _is_protected_path(value: Any) -> bool:
