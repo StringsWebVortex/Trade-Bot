@@ -52,8 +52,8 @@ def valid_tree(root: Path) -> None:
     write(
         root,
         ".claude/hooks/_gh_contract.py",
-        'CONTRACTS: dict[str, str] = {"get_file_contents": "scoped read"}\n'
-        'DENIED_TOOLS: dict[str, str] = {"delete_file": "destructive"}\n'
+        'CONTRACTS: dict[str, str] = {\n    "get_file_contents": "scoped read",\n}\n'
+        'DENIED_TOOLS: dict[str, str] = {\n    "delete_file": "destructive",\n}\n'
         'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n        "get_file_contents",\n        "delete_file",\n    }\n)\n',
     )
     write(
