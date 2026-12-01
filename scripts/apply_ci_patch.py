@@ -61,6 +61,7 @@ PROTECTED_PATCH_PATHS = frozenset(
         "tests/test_ci_notice_supersession.py",
         "tests/test_merge_queue_wiring.py",
         "tests/test_apply_ci_patch.py",
+        "tests/test_arch_ignore_scoping.py",
         "docs/quality/REQUIREMENTS_TRACEABILITY.md",
         "CLAUDE.md",
         "AGENTS.md",
