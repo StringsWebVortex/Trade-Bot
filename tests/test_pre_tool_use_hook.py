@@ -392,6 +392,11 @@ class TestBranchAndBoundaryWrites:
             ".github/workflows/new-workflow.yml",
             "src/agent_control/new_gate.py",
             "CLAUDE.md",
+            ".githooks/new-hook",
+            "scripts/claude/new_validator.py",
+            "docs/claude-scaffold/new-policy.md",
+            "tests/claude/new_contract_test.py",
+            "CODEOWNERS",
         ],
     )
     def test_policy_directories_and_launch_configuration_are_protected(self, path: str) -> None:
