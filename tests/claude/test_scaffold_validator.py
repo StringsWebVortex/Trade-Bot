@@ -20,6 +20,9 @@ def valid_tree(root: Path) -> None:
         ".claude/hooks/_gh_contract.py",
         ".claude/hooks/observation_gate.py",
         ".claude/hooks/observation_failure.py",
+        ".claude/hooks/precompact_checkpoint.py",
+        ".claude/hooks/completion_gate.py",
+        ".claude/hooks/task_lifecycle.py",
         ".claude/hooks/post_edit_check.py",
         ".claude/hooks/quality_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_gate.py",
@@ -79,6 +82,15 @@ def valid_tree(root: Path) -> None:
                     ],
                     "PostToolUse": [
                         {
+                            "matcher": "Bash",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/task_lifecycle.py post-bash',
+                                }
+                            ],
+                        },
+                        {
                             "matcher": "*",
                             "hooks": [
                                 {
@@ -99,6 +111,38 @@ def valid_tree(root: Path) -> None:
                                 {
                                     "type": "command",
                                     "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_failure.py',
+                                }
+                            ],
+                        }
+                    ],
+                    "SessionStart": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/task_lifecycle.py session-start',
+                                }
+                            ],
+                        }
+                    ],
+                    "PreCompact": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/precompact_checkpoint.py',
+                                }
+                            ],
+                        }
+                    ],
+                    "Stop": [
+                        {
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/completion_gate.py',
                                 }
                             ],
                         }
