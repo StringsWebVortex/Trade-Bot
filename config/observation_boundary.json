@@ -62,6 +62,7 @@
     "src/agent_control/completion.py",
     "src/agent_control/reliability.py",
     "tests/claude/test_observation_failure_hook.py",
+    "tests/claude/test_observation_write_evidence.py",
     "tests/claude/test_quality_gate_hook.py",
     "tests/claude/test_scaffold_validator.py",
     "tests/test_apply_ci_patch.py",
