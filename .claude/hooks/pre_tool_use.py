@@ -278,6 +278,8 @@ def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
     if content.startswith(ghc.DELTA_SENTINEL):
         if blob is None:
             return {"permissionDecision": "deny", "permissionDecisionReason": f"delta patch requires a fetched body for '{path}' on '{branch}' — use get_file_contents first."}
+        if tool_input.get("sha") not in (None, blob["sha"]):
+            return {"permissionDecision": "deny", "permissionDecisionReason": f"supplied SHA does not match the fetched blob for '{path}' on '{branch}'."}
         result = ghc.apply_delta(blob["body"], content)
         if not result.ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": result.reason}
@@ -286,6 +288,8 @@ def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
             return {"permissionDecision": "deny", "permissionDecisionReason": reason}
         return {"permissionDecision": "allow", "updatedInput": {**tool_input, "content": result.content, "sha": blob["sha"]}}
     if blob is not None:
+        if tool_input.get("sha") != blob["sha"]:
+            return {"permissionDecision": "deny", "permissionDecisionReason": f"write SHA must exactly match the fetched blob SHA for '{path}' on '{branch}'."}
         ok, reason = ghc.write_within_budget(blob["body"], content)
         if not ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": reason}
