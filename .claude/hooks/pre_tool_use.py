@@ -353,6 +353,20 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
             return {"permissionDecision": "deny", "permissionDecisionReason": f"GitHub MCP method '{method}' is denied by the repository observation boundary."}
         return {"permissionDecision": "allow"}
 
+    if base_tool == "actions_run_trigger":
+        workflow_value = tool_input.get("workflow_id") or tool_input.get("workflow_file") or ""
+        workflow = Path(str(workflow_value)).name
+        ref_value = tool_input.get("ref") or ""
+        ref = str(ref_value).removeprefix("refs/heads/")
+        allowed_ref = ref in {"main", "claude/project-thread-96rsrm"} or bool(
+            re.fullmatch(r"codex/agent-scaffold-[a-z0-9-]+", ref)
+        )
+        if workflow not in {"ci.yml", "pyre.yml"} or not allowed_ref:
+            return _deny(
+                "Workflow dispatch is limited to ci.yml or pyre.yml on main, the active PR559 stack, or an agent-scaffold feature branch."
+            )
+        return _allow()
+
     if base_tool == "create_branch":
         branch = tool_input.get("branch") or tool_input.get("branch_name")
         from_branch = tool_input.get("from_branch") or tool_input.get("base_ref")
