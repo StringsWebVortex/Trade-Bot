@@ -126,6 +126,31 @@ class BlobStore:
         return json.loads(key.read_text())
 
 
+class ReadTargetStore:
+    """One-shot target metadata passed from PreToolUse to PostToolUse."""
+
+    def __init__(self, directory: Path) -> None:
+        self._dir = directory
+        self._dir.mkdir(parents=True, exist_ok=True)
+
+    def _key(self, path: str, branch: str) -> Path:
+        digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
+        return self._dir / digest
+
+    def put(self, path: str, branch: str, target: dict) -> None:
+        self._key(path, branch).write_text(json.dumps(target))
+
+    def pop(self, path: str, branch: str) -> dict | None:
+        key = self._key(path, branch)
+        if not key.exists():
+            return None
+        try:
+            value = json.loads(key.read_text(encoding="utf-8"))
+        finally:
+            key.unlink(missing_ok=True)
+        return value if isinstance(value, dict) else None
+
+
 # ---------------------------------------------------------------------------
 # Read target slicer
 # ---------------------------------------------------------------------------
