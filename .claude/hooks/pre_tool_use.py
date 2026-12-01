@@ -154,7 +154,7 @@ def _is_protected_path(value: Any) -> bool:
         return True
     if path in {".claude", ".github/workflows", "src/agent_control", ".githooks", "scripts/claude", "docs/claude-scaffold", "tests/claude", "tests/agent_control"}:
         return True
-    return any(p.startswith(path.rstrip("/") + "/") for p in PROTECTED_BOUNDARY_PATHS)
+    return any(path.startswith(p.rstrip("/") + "/") for p in PROTECTED_BOUNDARY_PATHS)
 
 
 def _protected_boundary_violation(event: dict[str, Any]) -> str:
