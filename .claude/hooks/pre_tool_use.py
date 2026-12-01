@@ -10,6 +10,7 @@ from typing import Any
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR", Path(__file__).resolve().parents[2])).resolve()
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
 
 _IMPORT_ERROR = ""
 try:
@@ -18,7 +19,7 @@ try:
     if not (ROOT / ".claude" / "hooks" / "_gh_contract.py").is_file():
         raise ImportError("GitHub route contract is missing")
     from common import command_schema as command_schema
-    from . import _gh_contract as ghc
+    import _gh_contract as ghc
 except Exception as exc:  # fail closed if any security contract cannot load
     _IMPORT_ERROR = f"security contract unavailable: {type(exc).__name__}: {exc}"
     try:
@@ -190,6 +191,8 @@ def _local_check_violation(command: str, policy: dict[str, Any]) -> str:
     if not isinstance(command, str) or not command.strip():
         return ""
     local = policy.get("local_checks", {})
+    if re.search(r"\bscripts/local_checks\.py\b", command):
+        return "Local checks are disabled; GitHub Actions is the sole test/build/lint/quality execution path."
     patterns = local.get("blocked_patterns", []) if isinstance(local, dict) else []
     for pattern in patterns:
         try:
@@ -205,7 +208,7 @@ def _get_ci_verdict(hint: int | None = None) -> str:
         import ci_verdict  # type: ignore[import-not-found]
         if not ci_verdict.has_credentials():
             return CI_LOG_REFUSAL
-        return str(ci_verdict.verdict(pr_hint=hint))
+        return str(ci_verdict.verdict(hint))
     except Exception as exc:
         return f"CI diagnostic verdict unavailable; raw CI data remains denied ({type(exc).__name__})."
 
