@@ -172,9 +172,10 @@ def _git_diff_for_path(path: str) -> str:
 
 def _response_file_payload(response: Any) -> tuple[str | None, str]:
     """Extract a file body and blob SHA from common GitHub MCP response shapes."""
-    sha = ""
     if isinstance(response, dict):
-        sha = str(response.get("sha") or response.get("file", {}).get("sha", "") if isinstance(response.get("file"), dict) else response.get("sha", ""))
+        file_data = response.get("file")
+        nested_sha = file_data.get("sha", "") if isinstance(file_data, dict) else ""
+        sha = str(response.get("sha") or nested_sha or "")
         for key in ("content", "body", "text"):
             value = response.get(key)
             if isinstance(value, str):
@@ -182,19 +183,33 @@ def _response_file_payload(response: Any) -> tuple[str | None, str]:
                     decoded = json.loads(value)
                 except (json.JSONDecodeError, TypeError):
                     return value, sha
-                if isinstance(decoded, dict) and any(key in decoded for key in ("content", "body", "text")):
+                if isinstance(decoded, dict) and "sha" in decoded and any(
+                    name in decoded for name in ("content", "body", "text")
+                ):
                     body, decoded_sha = _response_file_payload(decoded)
-                    return body, decoded_sha or str(decoded.get("sha") or sha)
+                    return body, decoded_sha or str(decoded["sha"])
                 return value, sha
             if isinstance(value, list):
                 for block in value:
                     if isinstance(block, dict) and isinstance(block.get("text"), str):
-                        return block["text"], sha
+                        text_value = block["text"]
+                        try:
+                            decoded = json.loads(text_value)
+                        except (json.JSONDecodeError, TypeError):
+                            return text_value, sha
+                        if isinstance(decoded, dict) and "sha" in decoded and any(
+                            name in decoded for name in ("content", "body", "text")
+                        ):
+                            body, decoded_sha = _response_file_payload(decoded)
+                            return body, decoded_sha or str(decoded["sha"])
+                        return text_value, sha
+        if isinstance(file_data, dict):
+            return _response_file_payload(file_data)
     if isinstance(response, list):
         for block in response:
             if isinstance(block, dict) and isinstance(block.get("text"), str):
-                return block["text"], sha
-    return None, sha
+                return _response_file_payload({"content": block["text"]})
+    return None, ""
 
 
 def _store_fetched_github_file(event: dict[str, Any]) -> None:
@@ -211,7 +226,7 @@ def _store_fetched_github_file(event: dict[str, Any]) -> None:
     if path.startswith("./"):
         path = path[2:]
     branch = str(tool_input.get("ref") or tool_input.get("branch") or "")
-    if not path or not branch or ".." in Path(path).parts:
+    if not path or Path(path).is_absolute() or not branch or ".." in Path(path).parts:
         return
     body, sha = _response_file_payload(response)
     if body is not None and sha:
