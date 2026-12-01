@@ -356,21 +356,26 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
     if base_tool == "create_branch":
         branch = tool_input.get("branch") or tool_input.get("branch_name")
         from_branch = tool_input.get("from_branch") or tool_input.get("base_ref")
-        if not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"} or from_branch != "main" or tool_input.get("sha"):
-            return {"permissionDecision": "deny", "permissionDecisionReason": "Branch creation requires a named feature branch based only on main."}
+        allowed_bases = _BOUNDARY.get("allowed_branch_bases", [])
+        if not isinstance(allowed_bases, list) or not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"} or from_branch not in allowed_bases or tool_input.get("sha"):
+            return {"permissionDecision": "deny", "permissionDecisionReason": "Branch creation requires a named feature branch based on an explicitly approved base ref."}
         return {"permissionDecision": "allow"}
 
     if base_tool == "create_pull_request":
         base = tool_input.get("base") or tool_input.get("base_branch")
-        if base != "main":
-            return {"permissionDecision": "deny", "permissionDecisionReason": "New pull requests must target main."}
+        allowed_bases = _BOUNDARY.get("allowed_pull_request_bases", [])
+        if not isinstance(allowed_bases, list) or base not in allowed_bases:
+            return {"permissionDecision": "deny", "permissionDecisionReason": "New pull requests must target an explicitly approved base branch."}
         return {"permissionDecision": "allow"}
 
     if base_tool == "create_or_update_file":
         return _route_write(tool_input)
 
-    if base_tool == "update_pull_request" and (tool_input.get("base") or tool_input.get("base_branch")) not in (None, "main"):
-        return {"permissionDecision": "deny", "permissionDecisionReason": "Pull requests must target main."}
+    if base_tool == "update_pull_request":
+        requested_base = tool_input.get("base") or tool_input.get("base_branch")
+        allowed_bases = _BOUNDARY.get("allowed_pull_request_bases", [])
+        if requested_base is not None and (not isinstance(allowed_bases, list) or requested_base not in allowed_bases):
+            return {"permissionDecision": "deny", "permissionDecisionReason": "Pull requests must target an explicitly approved base branch."}
 
     return {"permissionDecision": "allow"}
 
