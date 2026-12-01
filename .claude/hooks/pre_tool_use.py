@@ -42,6 +42,7 @@ _CI_METHODS = frozenset({"get_status", "get_check_runs", "list_check_runs"})
 _WHOLE_REPORT_METHODS = frozenset(
     {"get_diff", "get_files", "get_commits", "get_reviews", "get_review_comments", "get_comments"}
 )
+_SAFE_NATIVE_TOOLS = frozenset({"Task"})
 _NATIVE_TOOLS = frozenset(
     {
         "Bash", "Read", "NotebookRead", "Glob", "Grep", "LS", "Write", "Edit",
@@ -410,6 +411,8 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         return read_reason
     namespace, base_tool = _normal_tool(tool_name)
     if namespace == "native":
+        if tool_name in _SAFE_NATIVE_TOOLS:
+            return ""
         if tool_name == "Bash":
             policy = _load_policy()
             decision = _route_bash(tool_input, policy)
@@ -472,7 +475,9 @@ def main() -> None:
                 decision = {"permissionDecision": "deny", "permissionDecisionReason": protected or read_reason}
             else:
                 namespace, base_tool = _normal_tool(tool_name)
-                if namespace == "native" and tool_name == "Bash":
+                if namespace == "native" and tool_name in _SAFE_NATIVE_TOOLS:
+                    decision = {"permissionDecision": "allow"}
+                elif namespace == "native" and tool_name == "Bash":
                     decision = _route_bash(tool_input, policy)
                 elif namespace != "github":
                     decision = {"permissionDecision": "deny", "permissionDecisionReason": _GITHUB_ONLY}
