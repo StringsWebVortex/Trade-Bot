@@ -56,9 +56,19 @@ def valid_tree(root: Path) -> None:
     write(
         root,
         ".claude/hooks/_gh_contract.py",
-        'CONTRACTS: dict[str, str] = {\n    "get_file_contents": "scoped read",\n    "search_code": "scoped search",\n    "pull_request_read": "PR metadata read",\n    "create_or_update_file": "SHA-bound write",\n}\n'
-        'DENIED_TOOLS: dict[str, str] = {\n    "delete_file": "destructive",\n}\n'
-        'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n        "get_file_contents",\n        "search_code",\n        "pull_request_read",\n        "create_or_update_file",\n        "delete_file",\n    }\n)\n',
+        'CONTRACTS: dict[str, str] = {\n    "get_file_contents": "scoped read",
+    "search_code": "scoped search",
+    "pull_request_read": "PR metadata read",
+    "create_or_update_file": "SHA-bound write",
+}\n'
+        'DENIED_TOOLS: dict[str, str] = {\n    "delete_file": "destructive",
+}\n'
+        'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n        "get_file_contents",
+        "search_code",
+        "pull_request_read",
+        "create_or_update_file",
+        "delete_file",
+    }\n)\n',
     )
     write(
         root,
@@ -80,7 +90,10 @@ def valid_tree(root: Path) -> None:
             {
                 "permissions": {
                     "allow": [
-                        "mcp__github__get_file_contents",\n                        "mcp__github__search_code",\n                        "mcp__github__pull_request_read",\n                        "mcp__github__create_or_update_file",
+                        "mcp__github__get_file_contents",
+                        "mcp__github__search_code",
+                        "mcp__github__pull_request_read",
+                        "mcp__github__create_or_update_file",
                         "Task",
                         "Bash(./scripts/prfail --pr *)",
                         "Bash(python3 scripts/apply_ci_patch.py *)",
@@ -389,7 +402,10 @@ def test_missing_universal_pretool_registration_is_rejected(tmp_path: Path) -> N
 def test_unresolved_server_tool_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     contract = (tmp_path / ".claude/hooks/_gh_contract.py").read_text()
-    contract = contract.replace('"delete_file",\n    }', '"delete_file",\n        "new_server_tool",\n    }')
+    contract = contract.replace('"delete_file",
+    }', '"delete_file",
+        "new_server_tool",
+    }')
     write(tmp_path, ".claude/hooks/_gh_contract.py", contract)
     assert any("lack an allow/deny decision" in item for item in ScaffoldValidator(tmp_path).validate())
 
