@@ -368,6 +368,22 @@ def test_agent_frontmatter_fields_are_required(tmp_path: Path) -> None:
     assert any("description" in item and "required" in item for item in errors)
 
 
+def test_agent_native_tools_are_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    write(
+        tmp_path,
+        ".claude/agents/unsafe.md",
+        "---\\nname: unsafe\\ndescription: Native tools\\ntools: Read, Bash\\nmodel: haiku\\n---\\n",
+    )
+    assert any("outside the enforced route contract" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_missing_specialist_agent_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    (tmp_path / ".claude/agents/test-runner.md").unlink()
+    assert any("test-runner" in item and "missing" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
 def test_duplicate_agent_names_are_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     write(
