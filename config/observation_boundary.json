@@ -50,7 +50,7 @@
     "config/command_policy.json",
     "config/math_registry.json",
     "config/observation_boundary.json",
-    "config/quality_registry.d/",
+    "config/quality_registry.d",
     "config/quality_registry.json",
     "config/quality_registry.schema.json",
     "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
