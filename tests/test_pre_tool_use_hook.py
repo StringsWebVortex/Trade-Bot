@@ -197,7 +197,7 @@ class TestApprovedGithubRoute:
         assert decision["permissionDecision"] == "allow"
 
     def test_task_is_the_only_native_orchestration_exception(self) -> None:
-        decision = decide("Task", {"description": "delegate read-only review"})
+        decision = decide("Task", {"subagent_type": "reviewer", "description": "delegate read-only review", "prompt": "Review the supplied diff."})
         assert decision["permissionDecision"] == "allow"
         settings = json.loads((PROJECT_DIR / ".claude/settings.json").read_text())
         assert "Task" in settings["permissions"]["allow"]
