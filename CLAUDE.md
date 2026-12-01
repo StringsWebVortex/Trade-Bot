@@ -45,7 +45,7 @@ Stack: async Python (FastAPI) backend + React (Vite) JavaScript frontend.
 ## Quality Engineering
 
 - The active QE configuration is .claude/skills/quality-engineering/qe.config.json.
-- The PostToolUse quality hook runs the blocking QE gates after Edit, Write, or MultiEdit.
+- The PostToolUse hooks lint the exact content sent through the GitHub MCP write route and verify the returned commit SHA. The required CI workflow runs the blocking QE gates against the actual remote branch.
 - The blocking scaffold-contract gate validates active settings, all specialist agents, hook lifecycle wiring, GitHub tool inventory totality, protected paths, and CI workflow wiring.
 - CI remains authoritative for tests, lint, types, coverage, architecture, and frontend build/test results.
 - Do not run local pytest, npm, ruff, mypy, build, audit, or index commands from the agent shell.
@@ -79,7 +79,7 @@ All agents must follow the same repository scope, bounded-read, feature-branch, 
 - PreCompact (*): persist and verify a task checkpoint.
 - Stop: enforce completion predicates.
 - PostToolUse (Bash): task lifecycle bookkeeping.
-- PostToolUse (mcp__github__create_or_update_file): per-file lint.
+- PostToolUse (mcp__github__create_or_update_file): per-file lint and remote commit verification.
 - PostToolUse (Edit|Write|MultiEdit): blocking QE gates.
 
 The root .claude/settings.json is the only active Claude settings file. The nested .claude/hooks/settings.json is legacy reference material and is not merged automatically.
