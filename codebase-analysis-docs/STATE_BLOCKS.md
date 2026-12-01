@@ -1,3 +1,5 @@
+> Historical snapshot: this state block records an earlier personal-fork checkout (`zulqarnain106612-cpu/Trade-Bot`). The active repository for PR #559 and its stacked follow-up is `StringsWebVortex/Trade-Bot`; do not use the historical origin as the GitHub MCP repository selector.
+
 # State Blocks
 
 **Index version:** 1.0.1  

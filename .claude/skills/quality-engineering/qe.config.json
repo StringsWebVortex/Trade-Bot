@@ -3,6 +3,12 @@
   "name": "quality-engineering",
   "gates": [
     {
+      "id": "gate-scaffold-contract",
+      "why": "The active Claude settings, agent definitions, hook registrations, repository-scoped tool inventory, protected control-plane paths, and observation protocol must remain structurally consistent.",
+      "command": ".claude/skills/quality-engineering/scripts/qe_gate.py --only gate-scaffold-contract",
+      "blocking": true
+    },
+    {
       "id": "gate-registry-collision",
       "why": "Two branches that allocate the same requirement ID produce a merge conflict that cannot be auto-resolved; detecting the collision early costs nothing and prevents wasted review cycles.",
       "command": ".claude/skills/quality-engineering/scripts/qe_gate.py --only gate-registry-collision",

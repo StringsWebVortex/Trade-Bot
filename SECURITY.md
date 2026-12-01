@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report suspected vulnerabilities privately through GitHub's
-[Report a vulnerability](https://github.com/zulqarnain106612-cpu/Trade-Bot/security/advisories/new)
+[Report a vulnerability](https://github.com/StringsWebVortex/Trade-Bot/security/advisories/new)
 form. Please do not open a public issue for anything exploitable.
 
 Include the affected version or commit, reproduction steps, and the impact you

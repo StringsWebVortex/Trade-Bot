@@ -25,7 +25,7 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 CONTRACT = PROJECT_DIR / ".claude" / "hooks" / "_gh_contract.py"
-REPO = {"owner": "zulqarnain106612-cpu", "repo": "Trade-Bot"}
+REPO = {"owner": "StringsWebVortex", "repo": "Trade-Bot"}
 
 
 def load_contract():
@@ -92,6 +92,7 @@ class TestInventoryIsTotal:
             "push_files",
             "delete_file",
             "merge_pull_request",
+            "enable_pr_auto_merge",
             "create_repository",
             "fork_repository",
             "pull_request_review_write",
@@ -276,6 +277,7 @@ class TestCiRequestsReceiveOnlyTheVerdict:
                 {**REPO, "method": "get_check_runs", "pullNumber": 7},
             ),
             ("mcp__github__get_workflow_run_logs", {**REPO, "run_id": 1}),
+            ("mcp__github__get_job_logs", {**REPO, "job_id": 1}),
             ("mcp__github__list_workflow_run_artifacts", {**REPO, "run_id": 1}),
             ("Bash", {"command": "gh run view --log"}),
             ("Bash", {"command": "gh pr checks 7"}),
@@ -391,10 +393,10 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
     @pytest.mark.parametrize(
         "url",
         [
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/check-runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/commits/abc/status",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/artifacts",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/check-runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/commits/abc/status",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/artifacts",
         ],
     )
     def test_a_ci_url_on_an_allowed_tool_returns_the_verdict(self, fake_verdict, url) -> None:
@@ -426,3 +428,52 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
         )
         assert decision["permissionDecision"] == "deny"
         assert "get_status" in decision["permissionDecisionReason"]
+
+
+class TestWorkflowDispatchBoundary:
+    def test_ci_workflow_dispatch_allowed_on_scaffold_branch(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "ci.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "allow"
+
+    def test_pyre_workflow_dispatch_allowed_on_active_stack_base(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "pyre.yml", "ref": "claude/project-thread-96rsrm"},
+        )
+        assert decision["permissionDecision"] == "allow"
+
+    def test_workflow_dispatch_rejects_non_ci_workflow(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "deploy.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
+
+    def test_workflow_dispatch_rejects_path_like_workflow_selector(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "../ci.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "deny"
+
+
+    def test_workflow_dispatch_rejects_unapproved_ref(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "ci.yml", "ref": "release"},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
+
+
+def test_update_pull_request_cannot_close_pr() -> None:
+    decision = decide(
+        "mcp__github__update_pull_request",
+        {**REPO, "pull_number": 565, "state": "closed"},
+    )
+    assert decision["permissionDecision"] == "deny"
+    assert "cannot close" in decision["permissionDecisionReason"]

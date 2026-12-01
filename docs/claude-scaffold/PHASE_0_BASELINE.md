@@ -17,7 +17,7 @@
 | QE registry | `config/quality_registry.json` and `config/quality_registry.schema.json` | Registry data and its schema are configured by `qe.config.json`. |
 | Existing verification | `tests/agent_control/` and other test suites | Existing agent-control tests cover hooks, completion, CLI, Git safety, and model behavior. |
 
-## Confirmed baseline risks and inconsistencies
+## Confirmed baseline risks and inconsistencies (at the baseline commit)
 
 1. **Two settings files define different hook wiring.** The active project-level file is `.claude/settings.json`; `.claude/hooks/settings.json` is a separate file and should be treated as reference/configuration data unless explicitly loaded by a supported mechanism.
 2. **Instruction/config drift.** `CLAUDE.md` describes the quality gate as running after every edit. The project-level settings do register `quality_gate.py`, but the quality-gate implementation must be tested for enforcement semantics separately; mere registration is not proof of enforcement.
@@ -37,4 +37,4 @@
 - [x] Record the actual PR head SHA and branch.
 - [x] Inventory the scaffold's authoritative entry points and existing tests.
 - [x] Record known wiring/schema gaps without restoring or deleting files.
-- [ ] Keep the baseline document aligned with the final validator contract.
+- [x] Preserve this file as a historical baseline; the active runtime and structural contracts are documented separately in SCAFFOLD_CONTRACT.md.

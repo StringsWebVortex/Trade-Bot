@@ -1,24 +1,36 @@
 ---
 name: quality-engineering
-description: Use when editing src/ files, adding a regression entry to the registry, following the workflow for a defect fix or production behaviour change, or running qe_gate.py to validate a change plan.
+description: Use for changes to source behavior, requirements, regression evidence, quality registry entries, and scaffold policy.
 ---
 
-Quality-engineering skill for the Trade-Bot repository.
+# Quality Engineering
 
+The active QE configuration is qe.config.json. The blocking gate set includes:
+
+- gate-scaffold-contract: validates the active Claude settings, nine specialist agents, hook lifecycle, tool inventory, protected control-plane paths, and CI workflow contract.
+- gate-registry-evidence: validates registry schema, unique IDs, safe test references, dependency references, and dependency cycles.
+- gate-registry-collision: advisory check for conflicting new IDs across repository refs.
+
+## Agent workflow
+
+- Do not run local test, lint, type, build, audit, or QE commands from the agent shell.
+- The PostToolUse hooks lint the exact content submitted through the GitHub MCP write route and verify the returned commit SHA. The required CI workflow executes qe_gate.py --json against the actual pushed branch.
+- GitHub Actions is authoritative for tests, coverage, lint, type checks, architecture, security, and frontend build/test.
+- Retrieve only the central CI verdict with ./scripts/prfail --pr N. Raw workflow logs, artifacts, check runs, and status records are not an agent-readable route.
+- All source changes use a feature branch, fetched file SHA, and bounded GitHub delta write. Never write to main or protected control-plane paths.
 
 ## Change-plan contract
 
-Before implementing a defect fix or production-behaviour change, write a JSON change plan and validate it:
+For a defect fix or production-behavior change, record the change class, summary, requirement references, decisive tests, failure mode, and optional blast-radius/rollback details in a Draft 7 JSON plan. The plan schema is schemas/change_plan.schema.json.
 
-```bash
-python .claude/skills/quality-engineering/scripts/qe_gate.py --plan path/to/change-plan.json
-```
+The qe_gate.py --plan command is a human-maintainer validation command; automated agents do not execute it locally. The agent must still preserve the plan contract and include the plan in the reviewable change when the task requires one.
 
-The plan must use the Draft 7 schema at `schemas/change_plan.schema.json`. It requires a bounded summary, a declared change class, one or more requirement references, at least one decisive test with a `decides` statement, and a concrete failure mode. Optional blast-radius and rollback fields make operational impact explicit. Unknown fields and unqualified test paths are rejected.
-
-A `defect_fix` plan must include a new `REG-NNNN` requirement. Do not claim verification merely because a test is named: the test must actually run and pass before the registry status is changed to `verified`.
-
+A defect_fix plan must reference a new REG- requirement. Do not claim verification merely because a test is named: a registry item becomes verified only after the decisive test has passed in CI.
 
 ## Registry evidence audit
 
-Run the read-only traceability audit with `python .claude/skills/quality-engineering/scripts/qe_evidence.py`. It validates registry schema, unique IDs, safe and existing test paths, dependency references, and dependency cycles. The `gate-registry-evidence` gate runs the same audit as a blocking check. A passing audit proves references resolve; it does not prove the tests executed or passed. CI execution evidence remains authoritative.
+The gate-registry-evidence runner validates registry schema, unique IDs, safe and existing test paths, dependency references, and dependency cycles. A passing audit proves references resolve; it does not prove the tests executed or passed. CI execution evidence remains authoritative.
+
+## Human-maintainer commands
+
+Human maintainers may run qe_gate.py --list, qe_gate.py --plan PATH, qe_gate.py --only ID, and qe_gate.py --json in a trusted local checkout. These commands are not permitted through the automated agent shell boundary.

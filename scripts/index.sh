@@ -154,35 +154,20 @@ done 2>/dev/null | sort | head -150 || true
 echo ""
 
 # ─────────────────────────────────────────────────────────────
-# KNOWN FAILURES — from latest audit logs
+# KNOWN FAILURES — only current local audit output, never historical claims
 # ─────────────────────────────────────────────────────────────
 echo "## Known Failures"
 echo ""
 
-AUDIT_DIR="$ROOT/audit"
-if [[ -f "$AUDIT_DIR/pytest.txt" ]]; then
-    echo "### pytest (last run)"
+if [[ -f "$ROOT/audit/pytest.txt" ]]; then
+    echo "### pytest (last recorded run)"
     echo '```'
-    grep -E "^(FAILED|ERROR|ERRORS|short test summary)" "$AUDIT_DIR/pytest.txt" 2>/dev/null | head -40 || echo "(no failures recorded)"
+    grep -E "^(FAILED|ERROR|ERRORS|short test summary)" "$ROOT/audit/pytest.txt" 2>/dev/null | head -40 || echo "(no failures recorded)"
     echo '```'
-elif [[ -f "$ROOT/codebase-analysis-docs/PHASE_2_SOURCE_AUDIT.md" ]]; then
-    echo "### Pre-existing failures (from PHASE_2_SOURCE_AUDIT.md — rerun audit.sh for current state)"
-    echo ""
-    grep -A2 "fail\|error\|broken\|missing" "$ROOT/codebase-analysis-docs/PHASE_2_SOURCE_AUDIT.md" 2>/dev/null | head -30 || echo "(none found)"
+else
+    echo "No current pytest report recorded. Run scripts/audit.sh to generate one."
 fi
-
-# Always list CLAUDE.md documented pre-existing failures
-cat <<'EOF'
-
-### Documented pre-existing failures (CLAUDE.md)
-
-- mypy: "Duplicate module named 'agent_control'" — `tests/agent_control/__init__.py` vs `scripts/agent_control.py`
-- pytest collection: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` missing
-- frontend: `Workspace.grid.test.jsx` assertion failures
-- CI gates: pyre, Security/SUP gates, CodeQL gate fail on main
-
-EOF
-
+echo ""
 # ─────────────────────────────────────────────────────────────
 # NAVIGATION — quick lookup table
 # ─────────────────────────────────────────────────────────────
@@ -221,6 +206,34 @@ cat <<'EOF'
 | React API client | `frontend/src/hooks/useApi.js:1` |
 | CI workflow | `.github/workflows/ci.yml:1` |
 | Agent definitions | `.claude/agents/` |
+| Active agent settings | `.claude/settings.json:1` |
+| GitHub-only route policy | `config/observation_boundary.json:1` |
+| GitHub tool contracts | `.claude/hooks/_gh_contract.py:1` |
+| PreToolUse enforcement | `.claude/hooks/pre_tool_use.py:1` |
+| PostToolUse read boundary | `.claude/hooks/observation_gate.py:1` |
+| Remote write lint / commit verification | `.claude/hooks/post_edit_check.sh:1`, `.claude/hooks/quality_gate.py:1` |
+| Scaffold contract validator | `scripts/claude/validate_scaffold.py:1` |
+| QE gate runner | `.claude/skills/quality-engineering/scripts/qe_gate.py:1` |
+| Scaffold regression tests | `tests/claude/` |
+| PR CI verdict | `scripts/prfail:1`, `scripts/ci_diagnostics.py:1` |
+| Pyre workflow | `.github/workflows/pyre.yml:1` |
+EOF
+echo ""
+
+cat <<'EOF'
+## Agent Scaffold and Control Plane
+
+- Repository scope: `config/observation_boundary.json` pins `StringsWebVortex/Trade-Bot`; branch and PR bases are restricted to `main` and `claude/project-thread-96rsrm`.
+- Active settings: `.claude/settings.json`; `.claude/hooks/settings.json` is legacy and inactive.
+- Specialist roles: nine allowlisted agents under `.claude/agents/`; `Task` dispatch is foreground-only and allowlisted.
+- Tool boundary: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` enforce repository scope, bounded reads, SHA-bound writes, protected paths, and verdict-only CI diagnostics.
+- Read boundary: `observation_gate.py` captures fetched content and SHA, then exposes only the requested line or anchor window.
+- Write boundary: `post_edit_check.sh` lints exact submitted content; `quality_gate.py` verifies the remote commit SHA; required CI runs QE against the pushed branch.
+- Lifecycle hooks: `task_lifecycle.py`, `precompact_checkpoint.py`, and `completion_gate.py`.
+- Structural contract: `scripts/claude/validate_scaffold.py`; runtime regression coverage: `tests/claude/`.
+- CI workflows: `.github/workflows/ci.yml` and `.github/workflows/pyre.yml`.
+- CI diagnostics: `scripts/prfail` is the only permitted agent-facing diagnostics command.
+
 EOF
 echo ""
 
@@ -232,7 +245,7 @@ if $CHECK_MODE; then
         exit 1
     fi
     # Compare ignoring the timestamp line
-    if diff <(grep -v "^- Generated:" "$OUT") <(grep -v "^- Generated:" "$TEMP") >/dev/null 2>&1; then
+    if diff <(grep -vE "^- (Generated|Branch|Commit):" "$OUT") <(grep -vE "^- (Generated|Branch|Commit):" "$TEMP") >/dev/null 2>&1; then
         echo "OK: audit/codebase_index.md is up to date."
         exit 0
     else

@@ -468,45 +468,7 @@ Files with NotImplemented raises, pass-only function bodies, or stub markers
 
 ## Known Failures
 
-### Pre-existing failures (from PHASE_2_SOURCE_AUDIT.md — rerun audit.sh for current state)
-
-- `DataQualityGate` has explicit staleness and quality checks; freshness budgets are a declared type, not inferred from a timestamp alone. Exact provider failure semantics remain caller-specific; do not generalize all provider failures to fail-open.
-- Training/inference feature alignment and no-lookahead are separately covered by model tests and registry entries. This source audit did not execute the tests or establish model quality in a live environment.
-
---
-**Finding:** the online learner is wired, not merely imported. The orchestrator attempts one `OnlineTrainer` per active timeframe and injects it into that timeframe's `SignalEngine`; initialization failure degrades the optional component rather than preventing the core direction/meta engine from starting. Each feature-matrix tick calls `_learn_online`; the function only learns a new resolved label once per bar timestamp and catches failures best-effort. The batch direction probability is retained by bar for online meta training; online blending is applied to direction before downstream gates and to meta probability after meta prediction. Shutdown attempts to persist each learner.  
-**Limit:** source wiring does not prove every learner initializes, warms up, or contributes nonzero blend weight in a particular deployment. The online component is optional and the orchestrator reports its absence as degradation.
-
---
-- The gate sequence is ordered and returns on the first failed gate. The capital-preservation floor is an explicit veto; non-finite notional/capital is rejected before percentage comparison; disabled trading mode and maximum-notional checks have dedicated requirements/tests.
-- Position sizing and advisory reductions are not substitutes for authoritative gates. Do not reorder gates, treat a veto as a soft penalty, or infer that a successful sizing calculation alone authorizes an order.
-- This audit verified source/test declarations, not the current live configuration or the numerical performance of the risk model.
---
-**Finding:** both backends implement a shared logical contract, but physical schemas are not byte-identical: SQLite uses `INTEGER/REAL` and its own migration runner; Timescale uses `BIGINT/DOUBLE PRECISION/TIMESTAMPTZ` and a separate schema-version table. SQLite's base `trades` DDL intentionally omits columns added by later migrations to avoid duplicate-column failures on fresh databases; the Timescale DDL may declare the resulting columns directly.  
-**Limit:** this source pass did not run both backends or exhaustively compare every query, index, constraint, and migration. Claim logical intent, not complete physical parity, until CI-backed contract coverage proves it.
-
---
-| E-16 | `e16_adversarial.py` — adversarial/manipulation detection | A manipulation veto input to the signal gate; preserve fail-safe semantics |
-| E-17 | `e17_liquidity.py` — liquidity stress | Supplies liquidity stress input to risk quantification |
-| E-18 | `e18_network.py` — network centrality/exchange flows | Requires exchange-flow graph context and should abstain when absent |
---
-- Each engine call is time-bounded and failures are represented as per-engine failures, then omitted from consensus. The pipeline separately derives risk context from E-11 and E-17 and preserves the E-16 manipulation-veto role. Engine failures must not be misdescribed as universally harmless: a missing engine can remove a required signal/veto and downstream risk gates must remain authoritative.
-- The legacy integration audit is a historical change record with its own `main`/PR baseline, not a current snapshot of this branch. Use current source/tests for present behavior.
-
---
-- At original knowledge-pack generation from baseline `9128e3d...`, static revalidation found 1,243 FILE_INDEX rows / 1,193 unique tracked paths with zero missing paths or hash/line-count mismatches; 47 distinct source paths and 1,823 anchors in `CHUNK_INDEX.md` with zero metadata/hash/range issues; 19 stable source anchors in `CODEBASE_KNOWLEDGE.md` with zero hash/range issues; and 68 API decorator routes matching source inspection. These are historical point-in-time results, not current checker output or semantic-completeness proof. FILE_INDEX has since been refreshed against the current PR worktree, including the new index tool and CI workflow changes. The first compact CI notice exposed stale CHUNK_INDEX hashes for `.github/workflows/ci.yml` after the new steps were added; its hash, total line count, and slice ranges have now been updated to the current 402-line file. The checker has not yet returned a fresh verdict on that correction.
-- The current source snapshot is recorded as commit `9128e3d...`; source changes after this audit require revalidation of affected hashes/ranges.
-- Five Mermaid `.mmd` source files exist. `mmdc`/Mermaid CLI is not installed in the observed local environment. A pinned Mermaid CLI render step has now been added to the existing CI lint/governance job, but rendering remains **unverified until GitHub Actions reports its result**.
---
-- `src/models/horizon_learning.py`: schema migration now delegates missing-column additions to `_ensure_column`. It suppresses only SQLite duplicate-column errors that a fresh `PRAGMA table_info` confirms were resolved by a concurrent process; unrelated operational errors are re-raised. `tests/test_horizon_mlp.py` adds a simulated migration race. The test was not executed here.
-- `src/workers/orchestrator.py`: worker SIGTERM now raises `SystemExit(0)` through `_handle_worker_sigterm` instead of calling the site-dependent `exit()` helper. `tests/test_workers_orchestrator.py` adds a direct handler contract assertion. The test was not executed here.
-
-### Documented pre-existing failures (CLAUDE.md)
-
-- mypy: "Duplicate module named 'agent_control'" — `tests/agent_control/__init__.py` vs `scripts/agent_control.py`
-- pytest collection: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` missing
-- frontend: `Workspace.grid.test.jsx` assertion failures
-- CI gates: pyre, Security/SUP gates, CodeQL gate fail on main
+No current pytest report recorded. Run `scripts/audit.sh` to generate one.
 
 ## Navigation
 
@@ -541,4 +503,28 @@ Quick lookup: topic → primary file:line
 | React API client | `frontend/src/hooks/useApi.js:1` |
 | CI workflow | `.github/workflows/ci.yml:1` |
 | Agent definitions | `.claude/agents/` |
+| Active agent settings | `.claude/settings.json:1` |
+| GitHub-only route policy | `config/observation_boundary.json:1` |
+| GitHub tool contracts | `.claude/hooks/_gh_contract.py:1` |
+| PreToolUse enforcement | `.claude/hooks/pre_tool_use.py:1` |
+| PostToolUse read boundary | `.claude/hooks/observation_gate.py:1` |
+| Remote write lint / commit verification | `.claude/hooks/post_edit_check.sh:1`, `.claude/hooks/quality_gate.py:1` |
+| Scaffold contract validator | `scripts/claude/validate_scaffold.py:1` |
+| QE gate runner | `.claude/skills/quality-engineering/scripts/qe_gate.py:1` |
+| Scaffold regression tests | `tests/claude/` |
+| PR CI verdict | `scripts/prfail:1`, `scripts/ci_diagnostics.py:1` |
+| Pyre workflow | `.github/workflows/pyre.yml:1` |
+
+## Agent Scaffold and Control Plane
+
+- Repository scope: `config/observation_boundary.json` pins `StringsWebVortex/Trade-Bot`; branch and PR bases are restricted to `main` and `claude/project-thread-96rsrm`.
+- Active settings: `.claude/settings.json`; `.claude/hooks/settings.json` is legacy and inactive.
+- Specialist roles: nine allowlisted agents under `.claude/agents/`; `Task` dispatch is foreground-only and allowlisted.
+- Tool boundary: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` enforce repository scope, bounded reads, SHA-bound writes, protected paths, and verdict-only CI diagnostics.
+- Read boundary: `observation_gate.py` captures fetched content and SHA, then exposes only the requested line or anchor window.
+- Write boundary: `post_edit_check.sh` lints exact submitted content; `quality_gate.py` verifies the remote commit SHA; required CI runs QE against the pushed branch.
+- Lifecycle hooks: `task_lifecycle.py`, `precompact_checkpoint.py`, and `completion_gate.py`.
+- Structural contract: `scripts/claude/validate_scaffold.py`; runtime regression coverage: `tests/claude/`.
+- CI workflows: `.github/workflows/ci.yml` and `.github/workflows/pyre.yml`.
+- CI diagnostics: `scripts/prfail` is the only permitted agent-facing diagnostics command.
 

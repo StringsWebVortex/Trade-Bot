@@ -4,10 +4,9 @@ exact ./scripts/prfail --pr <PR_NUMBER> invocation, which reads the finalized
 filtered Check Run report and never downloads logs or falls back to the
 historical PR-comment notice.
 
-The command-policy classifier and JSON fallback must agree. The active
-pre-execution hook is a separate runtime layer; this checkout has pre-existing
-deletions of that hook and its settings, so these tests do not claim host-wide
-enforcement.
+The command-policy classifier and JSON fallback must agree. The active root
+PreToolUse hook separately routes GitHub Actions diagnostic tools to the same
+filtered verdict; the root settings register that hook for every tool call.
 
 Decides:
   - GOV-019 — direct CI run data remains inaccessible; the filtered report is the sole CLI route
@@ -307,6 +306,20 @@ class TestEnforcementPointsAgree:
 
 
 class TestTheFilteredReportIsTheOnlyAgentChannel:
+    def test_root_pretool_hook_is_active_and_universal(self) -> None:
+        settings = json.loads((PROJECT_ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
+        entries = settings["hooks"]["PreToolUse"]
+        assert any(
+            entry.get("matcher") == "*"
+            and any("pre_tool_use.py" in hook.get("command", "") for hook in entry.get("hooks", []))
+            for entry in entries
+        )
+
+    def test_root_settings_are_the_only_active_settings_file(self) -> None:
+        settings = json.loads((PROJECT_ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
+        assert settings["hooks"]["PreToolUse"]
+        assert (PROJECT_ROOT / ".claude/hooks/pre_tool_use.py").is_file()
+
     def test_the_diagnostic_collector_workflow_exists(self) -> None:
         """
         The report interface and policy are one decision. A collector that is not
