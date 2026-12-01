@@ -14,32 +14,110 @@ def write(root: Path, relative: str, content: str) -> None:
 
 
 def valid_tree(root: Path) -> None:
-    for relative in (
+    files = (
         "CLAUDE.md",
+        ".claude/hooks/pre_tool_use.py",
+        ".claude/hooks/_gh_contract.py",
+        ".claude/hooks/observation_gate.py",
+        ".claude/hooks/observation_failure.py",
         ".claude/hooks/post_edit_check.py",
+        ".claude/hooks/quality_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
+        ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
         "config/quality_registry.json",
         "config/quality_registry.schema.json",
+        "config/observation_boundary.json",
+        "config/command_policy.json",
+        "common/command_schema.py",
+        "tests/test_pre_tool_use_hook.py",
+        "tests/test_github_route_contract.py",
         "src/quality/registry.py",
         "scripts/generate_quality_docs.py",
         "docs/quality/REQUIREMENTS_TRACEABILITY.md",
-    ):
+        ".github/workflows/ci.yml",
+    )
+    for relative in files:
         write(root, relative, "# fixture\n")
+
+    write(
+        root,
+        ".claude/hooks/_gh_contract.py",
+        'CONTRACTS: dict[str, str] = {"get_file_contents": "scoped read"}\n'
+        'DENIED_TOOLS: dict[str, str] = {"delete_file": "destructive"}\n'
+        'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset({"get_file_contents", "delete_file"})\n',
+    )
+    write(
+        root,
+        ".claude/hooks/pre_tool_use.py",
+        "def _read_boundary_violation(): pass\n"
+        "def _protected_boundary_violation(): pass\n"
+        "def _github_route_violation(): pass\n"
+        "def _local_check_violation(): pass\n",
+    )
+    write(
+        root,
+        ".claude/hooks/observation_gate.py",
+        'def _git_diff_for_path(): pass\n"diff-first"\n"observation withheld"\n',
+    )
     write(
         root,
         ".claude/settings.json",
-        json.dumps({
-            "hooks": {
-                "PostToolUse": [{
-                    "matcher": "Edit|Write",
-                    "hooks": [{
-                        "type": "command",
-                        "command": 'python "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.py',
-                    }],
-                }],
-            },
-        }),
+        json.dumps(
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/pre_tool_use.py',
+                                }
+                            ],
+                        }
+                    ],
+                    "PostToolUse": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_gate.py',
+                                },
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.py',
+                                },
+                            ],
+                        }
+                    ],
+                    "PostToolUseFailure": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_failure.py',
+                                }
+                            ],
+                        }
+                    ],
+                },
+                "permissions": {
+                    "allow": [
+                        "mcp__github__get_file_contents",
+                        "Bash(./scripts/prfail --pr *)",
+                        "Bash(python3 scripts/apply_ci_patch.py *)",
+                    ],
+                    "deny": [
+                        "Read", "Write", "Edit", "Glob", "Grep", "LS", "WebFetch", "WebSearch",
+                        "mcp__remote-devices__*", "mcp__Desktop_Commander__*", "mcp__vscode-debug__*",
+                        "ScheduleWakeup", "CronCreate", "RemoteTrigger", "mcp__github__subscribe_pr_activity",
+                    ],
+                },
+            }
+        ),
     )
     write(
         root,
@@ -54,32 +132,86 @@ def valid_tree(root: Path) -> None:
     write(
         root,
         ".claude/skills/quality-engineering/schemas/qe_config.schema.json",
-        json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "required": ["version"]}),
+        json.dumps(
+            {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "required": ["version"],
+            }
+        ),
     )
     write(
         root,
         ".claude/skills/quality-engineering/qe.config.json",
-        json.dumps({
-            "version": "1",
-            "name": "quality-engineering",
-            "gates": [{
-                "id": "unit",
-                "why": "Run the unit tests before completing the change.",
-                "command": "python -m pytest",
-                "blocking": True,
-            }],
-            "never": [],
-            "registry": {
-                "path": "config/quality_registry.json",
-                "schema": "config/quality_registry.schema.json",
-                "loader": "src/quality/registry.py",
-                "generated_docs": [{
-                    "generator": "scripts/generate_quality_docs.py",
-                    "doc": "docs/quality/REQUIREMENTS_TRACEABILITY.md",
-                }],
-                "id_prefixes": {"REG-": "regression"},
-            },
-        }),
+        json.dumps(
+            {
+                "version": "1",
+                "name": "quality-engineering",
+                "gates": [
+                    {
+                        "id": "unit",
+                        "why": "Run the unit tests before completing the change.",
+                        "command": "python -m pytest",
+                        "blocking": True,
+                    }
+                ],
+                "never": [],
+                "registry": {
+                    "path": "config/quality_registry.json",
+                    "schema": "config/quality_registry.schema.json",
+                    "loader": "src/quality/registry.py",
+                    "generated_docs": [
+                        {
+                            "generator": "scripts/generate_quality_docs.py",
+                            "doc": "docs/quality/REQUIREMENTS_TRACEABILITY.md",
+                        }
+                    ],
+                    "id_prefixes": {"REG-": "regression"},
+                },
+            }
+        ),
+    )
+    write(
+        root,
+        "config/observation_boundary.json",
+        json.dumps(
+            {
+                "enabled": True,
+                "max_read_lines": 80,
+                "github_only_route": {
+                    "enabled": True,
+                    "unknown_tool_policy": "deny",
+                    "repository": "zulqarnain106612-cpu/Trade-Bot",
+                },
+                "protected_boundary_paths": [
+                    ".github/workflows", ".github/CODEOWNERS", "common/command_schema.py",
+                    "common/shell_exec.py", "scripts/ci_diagnostics.py", "scripts/prfail",
+                    "scripts/apply_ci_patch.py", "tests/test_ci_diagnostics.py",
+                    "tests/test_apply_ci_patch.py",
+                ],
+            }
+        ),
+    )
+    write(
+        root,
+        ".github/workflows/ci.yml",
+        "\n".join(
+            [
+                "merge_group:",
+                "pull_request:",
+                "python-lint:",
+                "python-tests:",
+                "python-coverage-floors:",
+                "architecture:",
+                "frontend:",
+                "CI gate (all jobs green)",
+                "ruff check .",
+                "coverage report -m",
+                "npm test",
+                "npm run test:browser",
+                "npm run build",
+            ]
+        ),
     )
 
 
@@ -113,6 +245,30 @@ def test_hook_without_repo_hook_reference_is_rejected(tmp_path: Path) -> None:
     settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] = "echo unsafe"
     write(tmp_path, ".claude/settings.json", json.dumps(settings))
     assert any("must reference" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_missing_universal_pretool_registration_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    settings = json.loads((tmp_path / ".claude/settings.json").read_text())
+    settings["hooks"].pop("PreToolUse")
+    write(tmp_path, ".claude/settings.json", json.dumps(settings))
+    assert any("PreToolUse" in item and "universal" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_unresolved_server_tool_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    contract = (tmp_path / ".claude/hooks/_gh_contract.py").read_text()
+    contract = contract.replace('"delete_file"})', '"delete_file", "new_server_tool"})')
+    write(tmp_path, ".claude/hooks/_gh_contract.py", contract)
+    assert any("lack an allow/deny decision" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_uncontracted_github_permission_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    settings = json.loads((tmp_path / ".claude/settings.json").read_text())
+    settings["permissions"]["allow"].append("mcp__github__unreviewed_tool")
+    write(tmp_path, ".claude/settings.json", json.dumps(settings))
+    assert any("uncontracted GitHub tools" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
 def test_agent_frontmatter_fields_are_required(tmp_path: Path) -> None:
