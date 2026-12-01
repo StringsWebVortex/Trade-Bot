@@ -48,6 +48,7 @@ REQUIRED_FILES = (
     "tests/claude/test_quality_gate_hook.py",
     "tests/claude/test_observation_failure_hook.py",
     "tests/claude/test_observation_write_evidence.py",
+    "tests/claude/test_post_edit_check_hook.py",
     "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
 )
 HOOK_PATH_PATTERN = re.compile(r"\.claude/hooks/[A-Za-z0-9_.-]+")
@@ -448,7 +449,7 @@ class ScaffoldValidator:
             "common/shell_exec.py", "scripts/ci_diagnostics.py", "scripts/prfail",
             "scripts/apply_ci_patch.py", "tests/test_ci_diagnostics.py",
             "tests/test_apply_ci_patch.py", "scripts/claude/validate_scaffold.py",
-            "tests/claude/test_scaffold_validator.py", "tests/claude/test_quality_gate_hook.py", "tests/claude/test_observation_failure_hook.py", "tests/claude/test_observation_write_evidence.py",
+            "tests/claude/test_scaffold_validator.py", "tests/claude/test_quality_gate_hook.py", "tests/claude/test_observation_failure_hook.py", "tests/claude/test_observation_write_evidence.py", "tests/claude/test_post_edit_check_hook.py",
             "docs/claude-scaffold/SCAFFOLD_CONTRACT.md", "CODEOWNERS", "CONTRIBUTING.md",
             "AGENTS.md", "pyproject.toml", ".gitignore", ".githooks", "scripts/check.sh",
             "scripts/audit.sh", "scripts/index.sh", ".claude/hooks/post_edit_check.py",
