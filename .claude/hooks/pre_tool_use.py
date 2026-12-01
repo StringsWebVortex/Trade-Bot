@@ -144,7 +144,14 @@ def _is_protected_path(value: Any) -> bool:
         return True
     if path == ".github/workflows" or path.startswith(".github/workflows/"):
         return True
-    if path == "src/agent_control" or path.startswith("src/agent_control/"):
+    protected_prefixes = (
+        ".claude/", ".github/workflows/", "src/agent_control/", ".githooks/",
+        "scripts/claude/", "docs/claude-scaffold/", "tests/claude/",
+        "tests/agent_control/",
+    )
+    if any(path.startswith(prefix) for prefix in protected_prefixes):
+        return True
+    if path in {".claude", ".github/workflows", "src/agent_control", ".githooks", "scripts/claude", "docs/claude-scaffold", "tests/claude", "tests/agent_control"}:
         return True
     return any(p.startswith(path.rstrip("/") + "/") for p in PROTECTED_BOUNDARY_PATHS)
 
