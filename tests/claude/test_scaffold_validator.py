@@ -450,6 +450,25 @@ def test_duplicate_gate_ids_are_rejected(tmp_path: Path) -> None:
     assert any("duplicate gate id" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
+def test_missing_scaffold_gate_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    config_path = tmp_path / ".claude/skills/quality-engineering/qe.config.json"
+    config = json.loads(config_path.read_text())
+    config["gates"] = [gate for gate in config["gates"] if gate["id"] != "gate-scaffold-contract"]
+    write(tmp_path, ".claude/skills/quality-engineering/qe.config.json", json.dumps(config))
+    assert any("gate-scaffold-contract" in item and "missing" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_unregistered_scaffold_gate_runner_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    write(
+        tmp_path,
+        ".claude/skills/quality-engineering/scripts/qe_gate.py",
+        '@_register("gate-registry-evidence")\ndef gate_registry_evidence(): pass\n',
+    )
+    assert any("gate-scaffold-contract" in item and "not registered" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
 def test_registry_path_traversal_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     config_path = tmp_path / ".claude/skills/quality-engineering/qe.config.json"
