@@ -6,12 +6,12 @@ Stack: async Python (FastAPI) backend + React (Vite) JavaScript frontend.
 
 - The authoritative runtime policy is .claude/settings.json.
 - Use Task to delegate to the nine specialist agents in .claude/agents/.
-- Repository reads and searches use only the scoped GitHub MCP tools. Every get_file_contents request must include exactly one tb_lines or tb_anchor target. Every search_code request must explicitly set owner=StringsWebVortex and repo=Trade-Bot.
+- Repository reads and searches use only the scoped GitHub MCP tools. Every get_file_contents request must include exactly one tb_lines or tb_anchor target. Every search_code request must set repository_name=StringsWebVortex/Trade-Bot.
 - Native Read, Write, Edit, Glob, Grep, LS, web, local Git, and arbitrary shell routes are denied.
 - The only Bash exception for verification is the exact command ./scripts/prfail --pr N. The only other shell exception is the report-bound SHA patch applier invoked with its exact supported arguments.
 - Writes use mcp__github__create_or_update_file on a named feature branch, after fetching the file body and SHA. Use bounded delta patches. Never write to main or to protected control-plane paths.
 - PR creation targets main or the explicitly approved active scaffold PR base when stacking a reviewable follow-up. Merges and auto-merge activation are human-only and denied.
-- Do not read raw Actions logs, artifacts, check runs, status records, or arbitrary PR comments. The central PR report is the only CI result route.
+- Do not read raw Actions logs, artifacts, check runs, status records, or arbitrary PR comments. The central PR report is the only CI result route. Workflow dispatch is limited to ci.yml or pyre.yml on main, the active PR559 stack base, or an agent-scaffold feature branch.
 
 ## Project layout
 
