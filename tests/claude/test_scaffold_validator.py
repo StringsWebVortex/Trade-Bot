@@ -351,7 +351,7 @@ Review.
                     ".claude/hooks/post_edit_check.sh",
                     "audit/codebase_index.md", "tests/test_codebase_index.py",
                     "config/observation_boundary.json", "config/command_policy.json",
-                    "config/quality_registry.json", "config/quality_registry.schema.json", "config/quality_registry.d/",
+                    "config/quality_registry.json", "config/quality_registry.schema.json", "config/quality_registry.d",
                     "config/architecture_layers.json", "config/arch_baseline.json", "config/math_registry.json",
                     "scripts/ci_verdict.py", "scripts/local_checks.py",
                     "tests/test_ci_log_access.py", "tests/test_github_route_contract.py",
