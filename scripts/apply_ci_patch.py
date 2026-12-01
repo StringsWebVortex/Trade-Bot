@@ -43,6 +43,7 @@ PROTECTED_PATCH_PATHS = frozenset(
         ".mcp.json",
         "config/observation_boundary.json",
         "config/command_policy.json",
+        "config/command_policy.json",
         "config/quality_registry.json",
         "common/command_schema.py",
         "common/shell_exec.py",
