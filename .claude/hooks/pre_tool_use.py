@@ -318,6 +318,16 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
                 return {"permissionDecision": "deny", "permissionDecisionReason": "tb_lines must be a positive line or bounded range."}
             if targets[0] == "tb_anchor" and (not isinstance(target, str) or not target.strip()):
                 return {"permissionDecision": "deny", "permissionDecisionReason": "tb_anchor must be a non-empty unique anchor."}
+        if strict:
+            path = _normal_path(tool_input.get("path"))
+            ref = tool_input.get("ref") or tool_input.get("branch")
+            if not path or Path(path).is_absolute() or ".." in Path(path).parts or not isinstance(ref, str) or not ref.strip():
+                return {"permissionDecision": "deny", "permissionDecisionReason": "A safe repository-relative path and explicit ref are required for a bounded read."}
+            try:
+                target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "read_targets")
+                target_store.put(path, ref, {targets[0]: tool_input[targets[0]]})
+            except Exception as exc:
+                return {"permissionDecision": "deny", "permissionDecisionReason": f"Read-target handoff failed closed ({type(exc).__name__})."}
         updated = {key: value for key, value in tool_input.items() if key not in {"tb_lines", "tb_anchor"}}
         return {"permissionDecision": "allow", "updatedInput": updated} if targets else {"permissionDecision": "allow"}
 
