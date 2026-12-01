@@ -431,7 +431,7 @@ def test_unapproved_branch_base_is_rejected(tmp_path: Path) -> None:
     config = json.loads(path.read_text())
     config["allowed_branch_bases"].append("release")
     write(tmp_path, "config/observation_boundary.json", json.dumps(config))
-    assert any("approved base ref" in item for item in ScaffoldValidator(tmp_path).validate())
+    assert any("branch creation must permit" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
 def test_missing_specialist_agent_is_rejected(tmp_path: Path) -> None:
