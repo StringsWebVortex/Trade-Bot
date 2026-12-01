@@ -212,26 +212,48 @@ def _response_file_payload(response: Any) -> tuple[str | None, str]:
     return None, ""
 
 
-def _store_fetched_github_file(event: dict[str, Any]) -> None:
+def _store_fetched_github_file(event: dict[str, Any]) -> str | None:
+    """Persist the full fetched blob, then expose only the one-shot requested block."""
     if ghc is None:
-        return
+        return None
     name = tool_name(event).lower()
     if not name.endswith("get_file_contents"):
-        return
+        return None
     tool_input = event.get("tool_input") or {}
     response = event.get("tool_response")
     if not isinstance(tool_input, dict):
-        return
+        return "[read target unavailable; raw file output withheld]"
     path = str(tool_input.get("path") or "").replace("\\", "/")
     if path.startswith("./"):
         path = path[2:]
     branch = str(tool_input.get("ref") or tool_input.get("branch") or "")
-    if not path or Path(path).is_absolute() or not branch or ".." in Path(path).parts:
-        return
+    if not path or Path(path).is_absolute() or ".." in Path(path).parts or not branch:
+        return "[read path/ref invalid; raw file output withheld]"
     body, sha = _response_file_payload(response)
-    if body is not None and sha:
-        store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
-        store.put(path, branch, body, sha=sha)
+    if body is None:
+        return "[read body could not be verified; raw file output withheld]"
+    if sha:
+        try:
+            store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
+            store.put(path, branch, body, sha=sha)
+        except Exception:
+            return "[fetched-file evidence could not be stored; raw file output withheld]"
+    try:
+        target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "read_targets")
+        target = target_store.pop(path, branch)
+    except Exception:
+        return "[read-target handoff could not be verified; raw file output withheld]"
+    if not isinstance(target, dict) or len(target) != 1:
+        return "[bounded read target missing; raw file output withheld]"
+    block, problem = ghc.slice_to_target(body, target)
+    if problem:
+        return f"[bounded read refused: {problem}; raw file output withheld]"
+    return _bounded(
+        block,
+        max_lines=_MAX_SOURCE_LINES,
+        max_chars=_MAX_SOURCE_CHARS,
+        label="bounded GitHub read compacted",
+    )
 
 
 def transform(event: dict) -> dict:
@@ -239,7 +261,9 @@ def transform(event: dict) -> dict:
     name = tool_name(event)
     tool_input = event.get("tool_input") or {}
     response = event.get("tool_response")
-    _store_fetched_github_file(event)
+    targeted_read = _store_fetched_github_file(event)
+    if targeted_read is not None:
+        return _wrap(targeted_read)
 
     if name == "Read" and isinstance(response, str):
         path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
