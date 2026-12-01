@@ -37,3 +37,4 @@
 /tests/test_github_route_contract.py @zulqarnain106612-cpu
 /tests/test_observation_boundary_contract.py @zulqarnain106612-cpu
 /tests/test_pre_tool_use_hook.py     @zulqarnain106612-cpu
+/tests/test_arch_ignore_scoping.py @zulqarnain106612-cpu
