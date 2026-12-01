@@ -373,7 +373,13 @@ def test_agent_native_tools_are_rejected(tmp_path: Path) -> None:
     write(
         tmp_path,
         ".claude/agents/unsafe.md",
-        "---\\nname: unsafe\\ndescription: Native tools\\ntools: Read, Bash\\nmodel: haiku\\n---\\n",
+        """---
+name: unsafe
+description: Native tools
+tools: Read, Bash
+model: haiku
+---
+""",
     )
     assert any("outside the enforced route contract" in item for item in ScaffoldValidator(tmp_path).validate())
 
