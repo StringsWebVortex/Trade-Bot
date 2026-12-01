@@ -401,6 +401,20 @@ class ScaffoldValidator:
                 match = re.match(r"^([A-Za-z0-9_./-]+)", command.strip())
                 if match and ("/" in match.group(1) or match.group(1).endswith(".py")):
                     self.repo_file(match.group(1), f"{location}.command")
+        required_gate_ids = {"gate-scaffold-contract", "gate-registry-evidence"}
+        missing_gate_ids = required_gate_ids - seen_gate_ids
+        if missing_gate_ids:
+            self.error(config_path, f"blocking QE gates are missing: {sorted(missing_gate_ids)}")
+        runner_path = self.root / ".claude/skills/quality-engineering/scripts/qe_gate.py"
+        if runner_path.is_file():
+            runner_source = runner_path.read_text(encoding="utf-8")
+            registered = set(re.findall(r'@_register\\(["\\']([^"\\']+)["\\']\\)', runner_source))
+            missing_runners = required_gate_ids - registered
+            if missing_runners:
+                self.error(".claude/skills/quality-engineering/scripts/qe_gate.py", f"required gate runners are not registered: {sorted(missing_runners)}")
+        else:
+            self.error(".claude/skills/quality-engineering/scripts/qe_gate.py", "QE gate runner is missing")
+
         registry = config.get("registry")
         if not isinstance(registry, dict):
             self.error(config_path, "registry must be an object")
