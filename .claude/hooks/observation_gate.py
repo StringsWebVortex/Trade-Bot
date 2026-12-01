@@ -182,8 +182,9 @@ def _response_file_payload(response: Any) -> tuple[str | None, str]:
                     decoded = json.loads(value)
                 except (json.JSONDecodeError, TypeError):
                     return value, sha
-                if isinstance(decoded, dict):
-                    return _response_file_payload(decoded)[0], str(decoded.get("sha") or sha)
+                if isinstance(decoded, dict) and any(key in decoded for key in ("content", "body", "text")):
+                    body, decoded_sha = _response_file_payload(decoded)
+                    return body, decoded_sha or str(decoded.get("sha") or sha)
                 return value, sha
             if isinstance(value, list):
                 for block in value:
@@ -206,7 +207,9 @@ def _store_fetched_github_file(event: dict[str, Any]) -> None:
     response = event.get("tool_response")
     if not isinstance(tool_input, dict):
         return
-    path = str(tool_input.get("path") or "").replace("\\", "/").lstrip("./")
+    path = str(tool_input.get("path") or "").replace("\\", "/")
+    if path.startswith("./"):
+        path = path[2:]
     branch = str(tool_input.get("ref") or tool_input.get("branch") or "")
     if not path or not branch or ".." in Path(path).parts:
         return
