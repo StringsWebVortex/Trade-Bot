@@ -21,6 +21,9 @@ AGENT_TOOL_ALLOWLIST = frozenset({
 READ_ONLY_AGENT_TOOLS = frozenset({"mcp__github__get_file_contents", "mcp__github__search_code"})
 REQUIRED_FILES = (
     "CLAUDE.md",
+    "audit/codebase_index.md",
+    "scripts/index.sh",
+    "tests/test_codebase_index.py",
     ".claude/settings.json",
     ".claude/hooks/pre_tool_use.py",
     ".claude/hooks/_gh_contract.py",
@@ -517,6 +520,35 @@ class ScaffoldValidator:
                 if token not in source:
                     self.error(".claude/hooks/observation_gate.py", f"required observation contract is missing: {token}")
 
+    def check_codebase_index(self) -> None:
+        index_path = self.root / "audit/codebase_index.md"
+        script_path = self.root / "scripts/index.sh"
+        if not index_path.is_file() or not script_path.is_file():
+            self.error("audit/codebase_index.md", "generated codebase index or generator is missing")
+            return
+        index = index_path.read_text(encoding="utf-8")
+        script = script_path.read_text(encoding="utf-8")
+        required = (
+            "## Agent Scaffold and Control Plane",
+            "StringsWebVortex/Trade-Bot",
+            ".claude/settings.json",
+            ".claude/hooks/pre_tool_use.py",
+            "scripts/claude/validate_scaffold.py",
+            "tests/claude/",
+        )
+        for item in required:
+            if item not in index:
+                self.error("audit/codebase_index.md", f"current scaffold index is missing {item!r}")
+        stale = (
+            "Documented pre-existing failures (CLAUDE.md)",
+            "pre_tool_use.py and _gh_contract.py missing",
+        )
+        for item in stale:
+            if item in index or item in script:
+                self.error("audit/codebase_index.md", f"stale scaffold claim remains: {item}")
+        if "## Agent Scaffold and Control Plane" not in script:
+            self.error("scripts/index.sh", "index generator omits the active agent scaffold map")
+
     def check_ci_workflow(self) -> None:
         relative = ".github/workflows/ci.yml"
         path = self.root / relative
@@ -539,6 +571,7 @@ class ScaffoldValidator:
         self.check_agents()
         self.check_skill()
         self.check_qe_config()
+        self.check_codebase_index()
         self.check_observation_boundary()
         self.check_ci_workflow()
         return sorted(set(self.errors))
