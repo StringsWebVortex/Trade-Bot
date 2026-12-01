@@ -293,6 +293,8 @@ class ScaffoldValidator:
                 if "Bash" in denied:
                     self.error(f"{relative}:permissions.deny", "bare Bash denial would override the approved report route")
                 allowed = set(allow)
+                if "Task" not in allowed:
+                    self.error(f"{relative}:permissions.allow", "Task must be explicitly allowed for the nine specialized subagents")
                 for rule in ("Bash(./scripts/prfail --pr *)", "Bash(python3 scripts/apply_ci_patch.py *)"):
                     if rule not in allowed:
                         self.error(f"{relative}:permissions.allow", f"required bounded shell route is missing: {rule}")
