@@ -1,4 +1,4 @@
-"""Blocking PostToolUse adapter for the repository Quality Engineering gates."""
+"""PostToolUse adapter for remote GitHub write evidence and local QE gates."""
 from __future__ import annotations
 
 import json
@@ -82,6 +82,62 @@ def _run_quality_gate(root: Path) -> dict[str, Any] | None:
     return None
 
 
+def _extract_commit_sha(value: Any) -> str | None:
+    if isinstance(value, dict):
+        commit = value.get("commit")
+        if isinstance(commit, dict):
+            sha = commit.get("sha")
+            if isinstance(sha, str) and len(sha) == 40:
+                return sha
+        sha = value.get("sha")
+        if isinstance(sha, str) and len(sha) == 40:
+            return sha
+        for nested in value.values():
+            found = _extract_commit_sha(nested)
+            if found:
+                return found
+    elif isinstance(value, list):
+        for nested in value:
+            found = _extract_commit_sha(nested)
+            if found:
+                return found
+    elif isinstance(value, str):
+        match = __import__("re").search(r"\\b[0-9a-f]{40}\\b", value, flags=__import__("re").IGNORECASE)
+        if match:
+            return match.group(0)
+        try:
+            decoded = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if decoded is not value:
+            return _extract_commit_sha(decoded)
+    return None
+
+
+def _remote_write_result(payload: dict[str, Any]) -> dict[str, Any]:
+    tool_input = payload.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        return _block("GitHub write result has malformed tool input; the write cannot be verified.")
+    path = tool_input.get("path")
+    branch = tool_input.get("branch")
+    if not isinstance(path, str) or not path.strip() or Path(path).is_absolute() or ".." in Path(path).parts:
+        return _block("GitHub write result has an unsafe or missing repository path.")
+    if not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"}:
+        return _block("GitHub write result is not bound to a named feature branch.")
+    sha = _extract_commit_sha(payload.get("tool_response"))
+    if not sha:
+        return _block("GitHub write returned no verifiable commit SHA; do not assume the change was committed.")
+    return {
+        "hookSpecificOutput": {
+            "additionalContext": (
+                f"GitHub write verified: {path} on {branch}, commit {sha}. "
+                "The authoritative scaffold, test, lint, type, coverage, and build gates run in CI. "
+                "After the PR is opened or updated, retrieve its verdict with ./scripts/prfail --pr N."
+            )
+        }
+    }
+
+
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read())
@@ -94,6 +150,10 @@ def main() -> int:
     tool_input = payload.get("tool_input") or {}
     if not isinstance(tool_input, dict):
         print(json.dumps(_block("Quality Engineering tool_input must be an object; the edit is blocked.")))
+        return 0
+    tool_name = str(payload.get("tool_name") or "").lower()
+    if tool_name.endswith("create_or_update_file"):
+        print(json.dumps(_remote_write_result(payload)))
         return 0
     file_path = tool_input.get("file_path")
     if not isinstance(file_path, str) or not file_path.strip():
