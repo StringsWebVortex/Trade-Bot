@@ -114,5 +114,13 @@
     "argument_contract": "enforced per tool (method enums, required fields, perPage ceiling, single-file paths)",
     "pr_and_ci_methods": "pull_request_read/issue_read restricted to method=get",
     "write_contract": "delta blocks reconstructed by the hook; no-op, bulk rewrite, unfetched sha and protected paths denied"
-  }
+  },
+  "allowed_branch_bases": [
+    "main",
+    "claude/project-thread-96rsrm"
+  ],
+  "allowed_pull_request_bases": [
+    "main",
+    "claude/project-thread-96rsrm"
+  ]
 }
