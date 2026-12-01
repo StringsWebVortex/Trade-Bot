@@ -316,6 +316,12 @@ class ScaffoldValidator:
         directory = self.root / ".claude/agents"
         if not directory.is_dir():
             return
+        settings_path = self.root / ".claude/settings.json"
+        try:
+            settings = json.loads(settings_path.read_text(encoding="utf-8"))
+            permission_allow = set(settings.get("permissions", {}).get("allow", []))
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+            permission_allow = set()
         seen: set[str] = set()
         for path in sorted(directory.glob("*.md")):
             relative = path.relative_to(self.root).as_posix()
@@ -336,6 +342,12 @@ class ScaffoldValidator:
                 self.error(relative, f"agent requests tools outside the enforced route contract: {sorted(unknown)}")
             if not READ_ONLY_AGENT_TOOLS <= tools:
                 self.error(relative, "agent must have both bounded GitHub file-read and repository-scoped search tools")
+            for tool in tools:
+                if tool == "Bash":
+                    if "Bash(./scripts/prfail --pr *)" not in permission_allow:
+                        self.error(relative, "Bash agent access requires the exact PR verdict command permission")
+                elif tool not in permission_allow:
+                    self.error(relative, f"agent tool {tool!r} is not enabled in settings.permissions.allow")
             if name in {"editor", "fixer", "debugger"} and "mcp__github__create_or_update_file" not in tools:
                 self.error(relative, "editing agent must use the SHA-bound GitHub file-write route")
             if name in {"debugger", "test-runner"} and "Bash" not in tools:
