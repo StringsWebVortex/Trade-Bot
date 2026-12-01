@@ -15,6 +15,6 @@ Classify findings:
 3. OPEN: TODO/FIXME/HACK, NotImplemented, dead code.
 4. RISKY: authorization, data loss, concurrency, secret exposure, unsafe defaults.
 
-Every get_file_contents call must include exactly one tb_lines or tb_anchor target. Every search_code call must scope owner=zulqarnain106612-cpu and repo=Trade-Bot. Do not use native file, shell, web, or local Git tools.
+Every get_file_contents call must include exactly one tb_lines or tb_anchor target. Every search_code call must scope owner=StringsWebVortex and repo=Trade-Bot. Do not use native file, shell, web, or local Git tools.
 
 Output a table: file:line | category | severity | issue | one-line fix. Be concrete. If unsure, say unverified.
