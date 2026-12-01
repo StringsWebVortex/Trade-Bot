@@ -9,8 +9,11 @@ This document describes the active, repository-loaded contract. The authoritativ
 | PreToolUse | * | Fail-closed, repository-scoped GitHub MCP allowlist; unknown/native tools denied |
 | PostToolUse | * | Bound and redact observations, apply diff-first source viewing, retain fetched-file SHA/body evidence |
 | PostToolUseFailure | * | Add compact failure context without replacing the native failure |
-| PostToolUse | Edit|Write|MultiEdit | Run the post-edit check |
-| PostToolUse | Write|Edit | Run the blocking QE quality gate |
+| SessionStart | * | Rebuild the active task recovery summary from disk |
+| PreCompact | * | Persist and verify an active-task checkpoint before compaction |
+| Stop | none | Block completion while an active task fails its completion predicates |
+| PostToolUse | Edit, Write, MultiEdit | Run the post-edit check |
+| PostToolUse | Write, Edit | Run the blocking QE quality gate |
 
 A hook error or malformed input must not turn an unapproved tool call into an allow decision. The observation boundary has no runtime off switch; the JSON enabled field is documentary.
 
@@ -45,7 +48,7 @@ A hook error or malformed input must not turn an unapproved tool call into an al
 
 ## Quality gates
 
-The blocking QE gate set includes the structural scaffold contract and registry evidence audit. The scaffold validator checks settings wiring, agent/skill frontmatter, tool inventory totality, policy permissions, protected paths, and CI wiring without executing hook commands.
+The blocking QE gate set includes the structural scaffold contract and registry evidence audit. The PostToolUse quality adapter executes the configured QE gates and blocks the turn when a blocking gate fails or its result cannot be verified. The scaffold validator checks settings wiring, agent/skill frontmatter, tool inventory totality, policy permissions, protected paths, and CI wiring without executing hook commands.
 
 The repository CI workflow retains the merge-queue trigger, Python lint, six-shard Python tests, aggregate 99% coverage floors, architecture governance, frontend tests/browser E2E/build, and the all-jobs-green gate. These checks remain authoritative; local test/build/lint execution is not a substitute.
 
