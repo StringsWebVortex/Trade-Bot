@@ -17,6 +17,6 @@ Check security:
 - Input validation, SQL/command injection, path traversal, unsafe deserialization.
 - Secrets, permissive CORS, verbose error leakage, unsafe file access.
 
-Use only repository-scoped GitHub MCP calls. Every get_file_contents call must include exactly one tb_lines or tb_anchor target. Every search_code call must identify owner=zulqarnain106612-cpu and repo=Trade-Bot. Do not use native Read/Grep/Glob/Bash.
+Use only repository-scoped GitHub MCP calls. Every get_file_contents call must include exactly one tb_lines or tb_anchor target. Every search_code call must identify owner=StringsWebVortex and repo=Trade-Bot. Do not use native Read/Grep/Glob/Bash.
 
 Output: file:line | severity | issue | one-line fix. Mark anything not verified as unverified. Findings only; no edits.
