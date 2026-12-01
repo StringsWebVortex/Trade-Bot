@@ -425,6 +425,15 @@ def test_agent_frontmatter_fields_are_required(tmp_path: Path) -> None:
     assert any("description" in item and "required" in item for item in errors)
 
 
+def test_agent_tool_missing_from_active_permissions_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    path = tmp_path / ".claude/settings.json"
+    settings = json.loads(path.read_text())
+    settings["permissions"]["allow"].remove("mcp__github__search_code")
+    write(tmp_path, ".claude/settings.json", json.dumps(settings))
+    assert any("not enabled in settings.permissions.allow" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
 def test_agent_native_tools_are_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     write(
