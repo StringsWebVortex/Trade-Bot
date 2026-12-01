@@ -23,6 +23,8 @@ REQUIRED_FILES = (
     "CLAUDE.md",
     "audit/codebase_index.md",
     "scripts/index.sh",
+            "audit/codebase_index.md",
+            "tests/test_codebase_index.py",
     "tests/test_codebase_index.py",
     ".claude/settings.json",
     ".claude/hooks/pre_tool_use.py",
