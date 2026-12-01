@@ -14,7 +14,7 @@ The active QE configuration is qe.config.json. The blocking gate set includes:
 ## Agent workflow
 
 - Do not run local test, lint, type, build, audit, or QE commands from the agent shell.
-- The PostToolUse quality hook executes qe_gate.py --json after Edit, Write, and MultiEdit. A failed or unverifiable blocking gate blocks the turn.
+- The PostToolUse hooks lint the exact content submitted through the GitHub MCP write route and verify the returned commit SHA. The required CI workflow executes qe_gate.py --json against the actual pushed branch.
 - GitHub Actions is authoritative for tests, coverage, lint, type checks, architecture, security, and frontend build/test.
 - Retrieve only the central CI verdict with ./scripts/prfail --pr N. Raw workflow logs, artifacts, check runs, and status records are not an agent-readable route.
 - All source changes use a feature branch, fetched file SHA, and bounded GitHub delta write. Never write to main or protected control-plane paths.
