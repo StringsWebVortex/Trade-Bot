@@ -27,6 +27,9 @@ def invoke(monkeypatch, tmp_path: Path, payload: dict | str, run_result=None) ->
     target = tmp_path / "src/example.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("value = 1\n", encoding="utf-8")
+    gate = tmp_path / ".claude/skills/quality-engineering/scripts/qe_gate.py"
+    gate.parent.mkdir(parents=True, exist_ok=True)
+    gate.write_text("# test gate\n", encoding="utf-8")
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(hook.sys, "stdin", io.StringIO(payload if isinstance(payload, str) else json.dumps(payload)))
     output = io.StringIO()
@@ -95,6 +98,9 @@ def test_timeout_blocks(monkeypatch, tmp_path):
     target = tmp_path / "src/example.py"
     target.parent.mkdir(parents=True)
     target.write_text("x=1\n", encoding="utf-8")
+    gate = tmp_path / ".claude/skills/quality-engineering/scripts/qe_gate.py"
+    gate.parent.mkdir(parents=True, exist_ok=True)
+    gate.write_text("# test gate\n", encoding="utf-8")
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(hook.sys, "stdin", io.StringIO(json.dumps({"tool_input": {"file_path": str(target)}})))
     output = io.StringIO()
