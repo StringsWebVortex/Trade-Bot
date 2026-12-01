@@ -105,7 +105,7 @@ def valid_tree(root: Path) -> None:
                             ],
                         },
                         {
-                            "matcher": "Write|Edit",
+                            "matcher": "Edit|Write|MultiEdit",
                             "hooks": [
                                 {
                                     "type": "command",
