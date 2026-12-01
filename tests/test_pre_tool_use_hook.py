@@ -21,7 +21,7 @@ import pytest
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
-REPO = "zulqarnain106612-cpu/Trade-Bot"
+REPO = "StringsWebVortex/Trade-Bot"
 
 
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
@@ -99,7 +99,7 @@ class TestDefaultDeny:
     def test_unknown_future_github_tools_are_denied_by_default(self) -> None:
         assert_denied(
             "mcp__github__new_unreviewed_tool",
-            {"owner": "zulqarnain106612-cpu", "repo": "Trade-Bot"},
+            {"owner": "StringsWebVortex", "repo": "Trade-Bot"},
         )
 
     def test_malformed_hook_input_fails_closed(self) -> None:
@@ -223,7 +223,7 @@ class TestApprovedGithubRoute:
             "mcp__github__fetch",
             {
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/contents/CLAUDE.md"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md"
                 )
             },
             contains="unverified",
@@ -303,7 +303,7 @@ class TestCIBoundary:
                 "path": "a.py",
                 "ref": "main",
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/"
                     "issues/439/comments"
                 ),
             },
