@@ -25,7 +25,7 @@ A hook error or malformed input must not turn an unapproved tool call into an al
 - CI logs, job data, artifacts, check runs, status records, whole-PR reports, and arbitrary PR-comment bodies are not exposed through alternate routes. CI requests return only the central verdict.
 - Native file/shell/web capabilities are denied. The only shell exceptions are the exact ./scripts/prfail --pr N report command and the report-bound, SHA-bound patch applier.
 - Writes require an explicitly named feature branch, reject protected control-plane paths, require fetched SHA evidence for updates, and use bounded delta patches. No-op, ambiguous, oversized, bulk, multi-file, deletion, merge, and auto-merge activation routes are denied.
-- Feature branch creation is restricted by the hook to the configured branch policy. PR creation must target main.
+- Feature branch creation is restricted by the hook to the configured branch policy. PR creation targets main or the explicitly approved active scaffold PR base when stacking a reviewable follow-up.
 
 ## Observation contract
 
