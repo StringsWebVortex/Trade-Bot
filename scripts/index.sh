@@ -220,6 +220,23 @@ cat <<'EOF'
 EOF
 echo ""
 
+cat <<'EOF'
+## Agent Scaffold and Control Plane
+
+- Repository scope: `config/observation_boundary.json` pins `StringsWebVortex/Trade-Bot`; branch and PR bases are restricted to `main` and `claude/project-thread-96rsrm`.
+- Active settings: `.claude/settings.json`; `.claude/hooks/settings.json` is legacy and inactive.
+- Specialist roles: nine allowlisted agents under `.claude/agents/`; `Task` dispatch is foreground-only and allowlisted.
+- Tool boundary: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` enforce repository scope, bounded reads, SHA-bound writes, protected paths, and verdict-only CI diagnostics.
+- Read boundary: `observation_gate.py` captures fetched content and SHA, then exposes only the requested line or anchor window.
+- Write boundary: `post_edit_check.sh` lints exact submitted content; `quality_gate.py` verifies the remote commit SHA; required CI runs QE against the pushed branch.
+- Lifecycle hooks: `task_lifecycle.py`, `precompact_checkpoint.py`, and `completion_gate.py`.
+- Structural contract: `scripts/claude/validate_scaffold.py`; runtime regression coverage: `tests/claude/`.
+- CI workflows: `.github/workflows/ci.yml` and `.github/workflows/pyre.yml`.
+- CI diagnostics: `scripts/prfail` is the only permitted agent-facing diagnostics command.
+
+EOF
+echo ""
+
 } > "$TEMP"
 
 if $CHECK_MODE; then
