@@ -348,10 +348,21 @@ class ScaffoldValidator:
                         self.error(relative, "Bash agent access requires the exact PR verdict command permission")
                 elif tool not in permission_allow:
                     self.error(relative, f"agent tool {tool!r} is not enabled in settings.permissions.allow")
-            if name in {"editor", "fixer", "debugger"} and "mcp__github__create_or_update_file" not in tools:
+            if name and name != path.stem:
+                self.error(relative, "agent frontmatter name must match its filename")
+            write_tool = "mcp__github__create_or_update_file"
+            if name in {"editor", "fixer", "debugger"} and write_tool not in tools:
                 self.error(relative, "editing agent must use the SHA-bound GitHub file-write route")
-            if name in {"debugger", "test-runner"} and "Bash" not in tools:
+            if name not in {"editor", "fixer", "debugger"} and write_tool in tools:
+                self.error(relative, "read-only agent must not receive the GitHub file-write tool")
+            if name in {"debugger", "fixer", "test-runner"} and "Bash" not in tools:
                 self.error(relative, "CI reporting agent must have the exact prfail Bash route")
+            if name not in {"debugger", "fixer", "test-runner"} and "Bash" in tools:
+                self.error(relative, "non-CI agent must not receive Bash")
+            if name in {"auditor", "reviewer"} and "mcp__github__pull_request_read" not in tools:
+                self.error(relative, "PR review agent must have scoped PR metadata access")
+            if name not in {"auditor", "reviewer"} and "mcp__github__pull_request_read" in tools:
+                self.error(relative, "non-review agent must not receive PR metadata access")
         missing_agents = REQUIRED_AGENT_NAMES - seen
         if missing_agents:
             self.error(".claude/agents", f"required specialist agents are missing: {sorted(missing_agents)}")
