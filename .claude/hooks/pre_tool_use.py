@@ -50,7 +50,7 @@ _NATIVE_TOOLS = frozenset(
 )
 _CI_TOOL_RE = re.compile(
     r"(?:workflow.*(?:log|artifact|job|run|step)|(?:check|status).*(?:run|suite)|"
-    r"get_commit_combined_status|fetch_workflow|list_workflow|actions_)",
+    r"get_commit_combined_status|fetch_workflow|list_workflow)",
     re.IGNORECASE,
 )
 _REPO_EXPECTED = "zulqarnain106612-cpu/Trade-Bot"
