@@ -227,6 +227,17 @@ Review.
         )
     write(
         root,
+        ".claude/skills/quality-engineering/scripts/qe_gate.py",
+        '@_register("gate-scaffold-contract")\\ndef gate_scaffold_contract(): pass\\n'
+        '@_register("gate-registry-evidence")\\ndef gate_registry_evidence(): pass\\n',
+    )
+    write(
+        root,
+        ".github/workflows/ci.yml",
+        "merge_group:\\npull_request:\\npython-lint:\\npython-tests:\\npython-coverage-floors:\\narchitecture:\\nfrontend:\\nCI gate (all jobs green)\\nruff check .\\ncoverage report -m\\nnpm test\\nnpm run test:browser\\nnpm run build\\n",
+    )
+    write(
+        root,
         ".claude/skills/quality-engineering/SKILL.md",
         "---\nname: quality-engineering\ndescription: Run quality gates\n---\nQE skill.\n",
     )
@@ -249,6 +260,18 @@ Review.
                 "version": "1",
                 "name": "quality-engineering",
                 "gates": [
+                    {
+                        "id": "gate-scaffold-contract",
+                        "why": "Validate the active agent scaffold and hook contracts.",
+                        "command": ".claude/skills/quality-engineering/scripts/qe_gate.py --only gate-scaffold-contract",
+                        "blocking": True,
+                    },
+                    {
+                        "id": "gate-registry-evidence",
+                        "why": "Validate requirement registry evidence and references.",
+                        "command": ".claude/skills/quality-engineering/scripts/qe_gate.py --only gate-registry-evidence",
+                        "blocking": True,
+                    },
                     {
                         "id": "unit",
                         "why": "Run the unit tests before completing the change.",
