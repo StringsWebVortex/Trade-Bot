@@ -56,9 +56,9 @@ def valid_tree(root: Path) -> None:
     write(
         root,
         ".claude/hooks/_gh_contract.py",
-        'CONTRACTS: dict[str, str] = {\n    "get_file_contents": "scoped read",\n}\n'
+        'CONTRACTS: dict[str, str] = {\n    "get_file_contents": "scoped read",\n    "search_code": "scoped search",\n    "pull_request_read": "PR metadata read",\n    "create_or_update_file": "SHA-bound write",\n}\n'
         'DENIED_TOOLS: dict[str, str] = {\n    "delete_file": "destructive",\n}\n'
-        'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n        "get_file_contents",\n        "delete_file",\n    }\n)\n',
+        'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n        "get_file_contents",\n        "search_code",\n        "pull_request_read",\n        "create_or_update_file",\n        "delete_file",\n    }\n)\n',
     )
     write(
         root,
@@ -80,7 +80,7 @@ def valid_tree(root: Path) -> None:
             {
                 "permissions": {
                     "allow": [
-                        "mcp__github__get_file_contents",
+                        "mcp__github__get_file_contents",\n                        "mcp__github__search_code",\n                        "mcp__github__pull_request_read",\n                        "mcp__github__create_or_update_file",
                         "Task",
                         "Bash(./scripts/prfail --pr *)",
                         "Bash(python3 scripts/apply_ci_patch.py *)",
