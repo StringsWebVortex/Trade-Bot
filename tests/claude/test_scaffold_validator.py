@@ -200,7 +200,14 @@ def valid_tree(root: Path) -> None:
         write(
             root,
             f".claude/agents/{name}.md",
-            f"---\\nname: {name}\\ndescription: Test agent\\ntools: {tools}\\nmodel: sonnet\\n---\\nReview.\\n",
+            f"""---
+name: {name}
+description: Test agent
+tools: {tools}
+model: sonnet
+---
+Review.
+""",
         )
     write(
         root,
