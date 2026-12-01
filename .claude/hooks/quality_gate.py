@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -102,7 +103,7 @@ def _extract_commit_sha(value: Any) -> str | None:
             if found:
                 return found
     elif isinstance(value, str):
-        match = __import__("re").search(r"\\b[0-9a-f]{40}\\b", value, flags=__import__("re").IGNORECASE)
+        match = re.search(r"\b[0-9a-f]{40}\b", value, flags=re.IGNORECASE)
         if match:
             return match.group(0)
         try:
