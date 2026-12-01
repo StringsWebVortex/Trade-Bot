@@ -176,7 +176,7 @@ def _read_boundary_violation(event: dict[str, Any], config: dict[str, Any] | Non
         return ""
     tool_input = event.get("tool_input") or {}
     if not isinstance(tool_input, dict):
-        return "Read request must include a bounded line limit."
+        return "Read denied: request must include a bounded line limit."
     limit = tool_input.get("limit")
     try:
         numeric_limit = int(limit)
@@ -366,7 +366,7 @@ def _route_bash(tool_input: dict[str, Any], policy: dict[str, Any]) -> dict[str,
     if command_schema is not None and command_schema.is_exact_patch_apply_command(command):
         reason = _patch_command_violation(command)
         return {"permissionDecision": "deny", "permissionDecisionReason": reason} if reason else {"permissionDecision": "allow"}
-    if (command_schema is not None and command_schema.is_ci_log_access(command)) or re.search(r"\\btail\\s+-[a-zA-Z]*f\\b", command):
+    if (command_schema is not None and command_schema.is_ci_log_access(command)) or re.search(r"\btail\s+-[a-zA-Z]*f\b", command):
         return {"permissionDecision": "deny", "permissionDecisionReason": _get_ci_verdict()}
     local_reason = _local_check_violation(command, policy)
     if local_reason:
