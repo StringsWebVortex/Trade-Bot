@@ -425,6 +425,28 @@ def test_agent_frontmatter_fields_are_required(tmp_path: Path) -> None:
     assert any("description" in item and "required" in item for item in errors)
 
 
+def test_read_only_agent_cannot_receive_write_tool(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    path = tmp_path / ".claude/agents/reviewer.md"
+    content = path.read_text().replace(
+        "tools: mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read",
+        "tools: mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read, mcp__github__create_or_update_file",
+    )
+    write(tmp_path, ".claude/agents/reviewer.md", content)
+    assert any("read-only agent must not receive" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_non_ci_agent_cannot_receive_bash(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    path = tmp_path / ".claude/agents/explorer.md"
+    content = path.read_text().replace(
+        "tools: mcp__github__get_file_contents, mcp__github__search_code",
+        "tools: mcp__github__get_file_contents, mcp__github__search_code, Bash",
+    )
+    write(tmp_path, ".claude/agents/explorer.md", content)
+    assert any("non-CI agent must not receive Bash" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
 def test_agent_tool_missing_from_active_permissions_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     path = tmp_path / ".claude/settings.json"
