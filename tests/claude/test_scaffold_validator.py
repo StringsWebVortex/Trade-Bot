@@ -107,7 +107,7 @@ def valid_tree(root: Path) -> None:
                             ],
                         },
                         {
-                            "matcher": "Edit|Write|MultiEdit",
+                            "matcher": "mcp__github__create_or_update_file",
                             "hooks": [
                                 {
                                     "type": "command",
