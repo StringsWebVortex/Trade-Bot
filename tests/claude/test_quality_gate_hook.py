@@ -221,6 +221,28 @@ def test_remote_github_write_to_main_is_rejected(monkeypatch):
     assert json.loads(output.getvalue())["decision"] == "block"
 
 
+@pytest.mark.parametrize("branch", ["refs/heads/main", "origin/main", "main "])
+def test_remote_github_write_to_protected_branch_alias_is_rejected(monkeypatch, branch):
+    hook = load_hook()
+    monkeypatch.setattr(
+        hook.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": branch},
+                    "tool_response": {"commit": {"sha": "d" * 40}},
+                }
+            )
+        ),
+    )
+    output = io.StringIO()
+    monkeypatch.setattr(hook.sys, "stdout", output)
+    hook.main()
+    assert json.loads(output.getvalue())["decision"] == "block"
+
+
 def test_remote_github_write_rejects_traversal_path(monkeypatch):
     hook = load_hook()
     monkeypatch.setattr(
