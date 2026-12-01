@@ -428,3 +428,35 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
         )
         assert decision["permissionDecision"] == "deny"
         assert "get_status" in decision["permissionDecisionReason"]
+
+
+class TestWorkflowDispatchBoundary:
+    def test_ci_workflow_dispatch_allowed_on_scaffold_branch(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "ci.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "allow"
+
+    def test_pyre_workflow_dispatch_allowed_on_active_stack_base(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "pyre.yml", "ref": "claude/project-thread-96rsrm"},
+        )
+        assert decision["permissionDecision"] == "allow"
+
+    def test_workflow_dispatch_rejects_non_ci_workflow(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "deploy.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
+
+    def test_workflow_dispatch_rejects_unapproved_ref(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "ci.yml", "ref": "release"},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
