@@ -10,6 +10,15 @@ from pathlib import Path
 from typing import Any
 
 REPOSITORY_MARKERS = ("CLAUDE.md", ".claude/settings.json", "pyproject.toml")
+REQUIRED_AGENT_NAMES = frozenset({
+    "async-security-reviewer", "auditor", "context-gatherer", "debugger", "editor",
+    "explorer", "fixer", "reviewer", "test-runner",
+})
+AGENT_TOOL_ALLOWLIST = frozenset({
+    "mcp__github__get_file_contents", "mcp__github__search_code",
+    "mcp__github__pull_request_read", "mcp__github__create_or_update_file", "Bash",
+})
+READ_ONLY_AGENT_TOOLS = frozenset({"mcp__github__get_file_contents", "mcp__github__search_code"})
 REQUIRED_FILES = (
     "CLAUDE.md",
     ".claude/settings.json",
@@ -318,6 +327,19 @@ class ScaffoldValidator:
             if name and name in seen:
                 self.error(relative, f"duplicate agent name: {name}")
             seen.add(name)
+            tools = {item.strip() for item in metadata.get("tools", "").split(",") if item.strip()}
+            unknown = tools - AGENT_TOOL_ALLOWLIST
+            if unknown:
+                self.error(relative, f"agent requests tools outside the enforced route contract: {sorted(unknown)}")
+            if not READ_ONLY_AGENT_TOOLS <= tools:
+                self.error(relative, "agent must have both bounded GitHub file-read and repository-scoped search tools")
+            if name in {"editor", "fixer", "debugger"} and "mcp__github__create_or_update_file" not in tools:
+                self.error(relative, "editing agent must use the SHA-bound GitHub file-write route")
+            if name in {"debugger", "test-runner"} and "Bash" not in tools:
+                self.error(relative, "CI reporting agent must have the exact prfail Bash route")
+        missing_agents = REQUIRED_AGENT_NAMES - seen
+        if missing_agents:
+            self.error(".claude/agents", f"required specialist agents are missing: {sorted(missing_agents)}")
 
     def check_skill(self) -> None:
         relative = ".claude/skills/quality-engineering/SKILL.md"
