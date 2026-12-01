@@ -21,7 +21,7 @@ A hook error or malformed input must not turn an unapproved tool call into an al
 
 - The code-owned VERIFIED_SERVER_TOOLS inventory is a literal snapshot, independent of CONTRACTS and DENIED_TOOLS.
 - Every inventory entry has exactly one explicit contract or denial. A contract gap, unknown future tool, or unverified namespace is denied.
-- All repository operations must identify zulqarnain106612-cpu/Trade-Bot; conflicting repository references and unscoped searches are denied.
+- All repository operations must identify StringsWebVortex/Trade-Bot; conflicting repository references and unscoped searches are denied.
 - CI logs, job data, artifacts, check runs, status records, whole-PR reports, and arbitrary PR-comment bodies are not exposed through alternate routes. CI requests return only the central verdict.
 - Native file/shell/web capabilities are denied. The only shell exceptions are the exact ./scripts/prfail --pr N report command and the report-bound, SHA-bound patch applier.
 - Writes require an explicitly named feature branch, reject protected control-plane paths, require fetched SHA evidence for updates, and use bounded delta patches. No-op, ambiguous, oversized, bulk, multi-file, deletion, merge, and auto-merge activation routes are denied.
