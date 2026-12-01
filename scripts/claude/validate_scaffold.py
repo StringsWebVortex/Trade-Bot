@@ -505,6 +505,13 @@ class ScaffoldValidator:
             "AGENTS.md", "pyproject.toml", ".gitignore", ".githooks", "scripts/check.sh",
             "scripts/audit.sh", "scripts/index.sh", ".claude/hooks/post_edit_check.py",
             ".claude/hooks/post_edit_check.sh",
+            "audit/codebase_index.md", "tests/test_codebase_index.py",
+            "config/observation_boundary.json", "config/command_policy.json",
+            "config/quality_registry.json", "config/quality_registry.schema.json", "config/quality_registry.d/",
+            "config/architecture_layers.json", "config/arch_baseline.json", "config/math_registry.json",
+            "scripts/ci_verdict.py", "scripts/local_checks.py",
+            "tests/test_ci_log_access.py", "tests/test_github_route_contract.py",
+            "tests/test_pre_tool_use_hook.py", "tests/test_observation_boundary_contract.py",
         ):
             if path not in protected:
                 self.error(relative, f"protected control-plane path is missing: {path}")
