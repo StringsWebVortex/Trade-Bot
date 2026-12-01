@@ -34,6 +34,11 @@ REQUIRED_FILES = (
     "common/command_schema.py",
     "tests/test_pre_tool_use_hook.py",
     "tests/test_github_route_contract.py",
+    "scripts/claude/validate_scaffold.py",
+    "tests/claude/test_scaffold_validator.py",
+    "tests/claude/test_quality_gate_hook.py",
+    "tests/claude/test_observation_failure_hook.py",
+    "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
 )
 HOOK_PATH_PATTERN = re.compile(r"\.claude/hooks/[A-Za-z0-9_.-]+")
 
