@@ -1,220 +1,347 @@
-"""PostToolUse observation gate: compacts tool outputs to stay within context budgets."""
+"""PostToolUse boundary: diff-first, bounded, redacted, replaceable observations."""
 from __future__ import annotations
 
+import base64
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-# ---------------------------------------------------------------------------
-# Limits (from config/observation_boundary.json when available)
-# ---------------------------------------------------------------------------
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+_HOOKS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HOOKS_DIR))
 
-_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "observation_boundary.json"
+import _gh_contract as ghc  # noqa: E402
+
+try:
+    from common.command_schema import redact
+    _REDACTION_AVAILABLE = True
+except Exception:
+    _REDACTION_AVAILABLE = False
+
+_CONFIG_PATH = ROOT / "config" / "observation_boundary.json"
 
 
 def _load_limits() -> dict:
     try:
-        return json.loads(_CONFIG_PATH.read_text(encoding="utf-8")).get("limits", {})
-    except (FileNotFoundError, json.JSONDecodeError):
+        value = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
         return {}
+    limits = value.get("limits", {}) if isinstance(value, dict) else {}
+    return limits if isinstance(limits, dict) else {}
 
 
 _LIMITS = _load_limits()
-
-_MAX_SOURCE_LINES: int = _LIMITS.get("max_source_lines", 80)
-_MAX_SUCCESS_LINES: int = _LIMITS.get("max_success_lines", 80)
-_MAX_SEARCH_ITEMS: int = _LIMITS.get("max_search_items", 40)
-_MAX_LIST_ITEMS: int = _LIMITS.get("max_list_items", 40)
+_MAX_SOURCE_LINES = min(int(_LIMITS.get("max_source_lines", 80)), 80)
+_MAX_SUCCESS_LINES = min(int(_LIMITS.get("max_success_lines", 80)), 80)
+_MAX_SEARCH_ITEMS = min(int(_LIMITS.get("max_search_items", 40)), 40)
+_MAX_LIST_ITEMS = min(int(_LIMITS.get("max_list_items", 40)), 40)
 _MAX_ERROR_LINES = 3
-
-# Pattern for the prfail report command.
 _PRFAIL_RE = re.compile(r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$")
-
 _ERROR_KEYWORDS = ("ERROR", "FAIL", "Warning", "Exception", "Traceback", "Error")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+def tool_name(event: dict) -> str:
+    return str(event.get("tool_name", ""))
+
+
+def _git_diff_for_path(path: str) -> str:
+    target = Path(path)
+    try:
+        target = (target if target.is_absolute() else ROOT / target).resolve().relative_to(ROOT)
+    except ValueError:
+        raise ValueError("source path is outside the repository") from None
+    result = subprocess.run(
+        ["git", "diff", "--no-ext-diff", "--", target.as_posix()],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    if result.returncode:
+        raise RuntimeError("source diff inspection failed")
+    return result.stdout
+
+
+def _redact_text(value: str) -> str:
+    if not _REDACTION_AVAILABLE:
+        raise RuntimeError("secret-redaction policy is unavailable")
+    masked, count = redact(value)
+    if count:
+        masked += f"\n[observation redacted: {count} secret value(s) masked]"
+    return masked
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return _redact_text(value)
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_value(item) for key, item in value.items()}
+    return value
 
 
 def _is_prfail_command(tool_input: dict | None) -> bool:
-    if tool_input is None:
+    if not isinstance(tool_input, dict):
         return False
-    return bool(_PRFAIL_RE.match(tool_input.get("command", "")))
+    return bool(_PRFAIL_RE.fullmatch(str(tool_input.get("command", ""))))
 
 
 def _extract_important_lines(lines: list[str]) -> list[str]:
-    return [line for line in lines if any(kw in line for kw in _ERROR_KEYWORDS)]
+    return [line for line in lines if any(keyword in line for keyword in _ERROR_KEYWORDS)]
 
 
 def _compact_long_text(text: str, label: str = "observation compacted") -> str:
-    """Compact text, prioritising error lines over head/tail."""
     lines = text.splitlines()
     if len(lines) <= _MAX_SUCCESS_LINES:
         return text
-
-    error_lines = _extract_important_lines(lines)
-    if error_lines:
-        kept = error_lines[:_MAX_ERROR_LINES]
-        note = f"[{label}: {len(lines)} lines; showing {len(kept)} error/warning lines]"
-        return "\n".join(kept + [note])
-
+    errors = _extract_important_lines(lines)
+    if errors:
+        kept = errors[:_MAX_ERROR_LINES]
+        return "\n".join(kept + [f"[{label}: {len(lines)} lines; showing {len(kept)} error/warning lines]"])
     tail = next((line for line in reversed(lines) if line.strip()), "")
     suffix = f"[{label}: {len(lines)} lines]"
     return f"{tail}\n{suffix}" if tail else suffix
 
 
 def _compact_bash_stdout(stdout: str, is_prfail: bool) -> str:
-    if not stdout:
+    if not stdout or is_prfail:
         return stdout
-
-    if is_prfail:
-        return stdout
-
     lines = stdout.splitlines()
-    error_lines = _extract_important_lines(lines)
-
-    # Compact when there are many error lines, even if total count is small.
-    if len(error_lines) > _MAX_ERROR_LINES:
-        kept = error_lines[:_MAX_ERROR_LINES]
-        note = (
-            f"[observation compacted: {len(lines)} lines, "
-            f"{len(error_lines)} errors; showing first {_MAX_ERROR_LINES}]"
-        )
-        return "\n".join(kept + [note])
-
+    errors = _extract_important_lines(lines)
+    if len(errors) > _MAX_ERROR_LINES:
+        kept = errors[:_MAX_ERROR_LINES]
+        return "\n".join(kept + [f"[observation compacted: {len(lines)} lines, {len(errors)} errors; showing first {_MAX_ERROR_LINES}]"])
     if len(lines) <= _MAX_SUCCESS_LINES:
         return stdout
-
-    # Total lines exceed budget.
-    if error_lines:
-        kept = error_lines[:_MAX_ERROR_LINES]
-        note = f"[observation compacted: {len(lines)} lines total, showing {len(kept)} error lines]"
-        return "\n".join(kept + [note])
-
+    if errors:
+        kept = errors[:_MAX_ERROR_LINES]
+        return "\n".join(kept + [f"[observation compacted: {len(lines)} lines total, showing {len(kept)} error lines]"])
     tail = next((line for line in reversed(lines) if line.strip()), "")
-    suffix = f"[observation compacted: {len(lines)} lines total]"
-    return f"{tail}\n{suffix}" if tail else suffix
+    return f"{tail}\n[observation compacted: {len(lines)} lines total]" if tail else f"[observation compacted: {len(lines)} lines total]"
 
 
 def _compact_search_output(raw: str) -> str:
     lines = raw.splitlines()
     if len(lines) <= _MAX_SEARCH_ITEMS:
         return raw
-
-    seen_files: dict[str, str] = {}
+    seen: dict[str, str] = {}
     for line in lines:
-        m = re.match(r"^([^:]+\.py):", line)
-        if m:
-            fname = m.group(1)
-            if fname not in seen_files:
-                seen_files[fname] = line
-
-    total = len(lines)
-    kept = list(seen_files.values())[:_MAX_SEARCH_ITEMS]
+        match = re.match(r"^([^:]+\.py):", line)
+        if match:
+            seen.setdefault(match.group(1), line)
+    kept = list(seen.values())[:_MAX_SEARCH_ITEMS]
     result = "\n".join(kept)
-    if total > len(kept):
-        result += (
-            f"\n[search compacted: {total} matches across {len(seen_files)} files; "
-            f"{total - len(kept)} lines omitted]"
-        )
+    if len(lines) > len(kept):
+        result += f"\n[search compacted: {len(lines)} matches across {len(seen)} files; {len(lines) - len(kept)} lines omitted]"
     return result
 
 
 def _compact_glob_output(raw: str) -> str:
     lines = [line for line in raw.splitlines() if line.strip()]
-    total = len(lines)
-    if total <= _MAX_LIST_ITEMS:
+    if len(lines) <= _MAX_LIST_ITEMS:
         return raw
-
-    dirs: dict[str, list[str]] = {}
+    directories: dict[str, list[str]] = {}
     for line in lines:
         parts = line.split("/")
-        top = parts[0] if len(parts) > 1 else "."
-        dirs.setdefault(top, []).append(line)
-
-    result_lines = [f"[{total} entries across {len(dirs)} directories]"]
-    for d, files in sorted(dirs.items()):
-        result_lines.append(f"{d}/ ({len(files)} files)")
-        result_lines.extend(f"  {f}" for f in files[:2])
+        directory = "/".join(parts[:2]) if len(parts) > 2 else (parts[0] if len(parts) > 1 else ".")
+        directories.setdefault(directory, []).append(line)
+    output = [f"[{len(lines)} entries across {len(directories)} directories]"]
+    for directory, files in sorted(directories.items()):
+        output.append(f"{directory}/ ({len(files)} files)")
+        output.extend(f"  {path}" for path in files[:2])
         if len(files) > 2:
-            result_lines.append(f"  ... {len(files) - 2} more")
-    result_lines.append("[Use a narrower search query to see specific files]")
-    return "\n".join(result_lines)
+            output.append(f"  ... {len(files) - 2} more")
+    output.append("[Use a narrower search query to see specific files]")
+    return "\n".join(output)
+
+
+def _compact_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return _compact_long_text(value)
+    if isinstance(value, list):
+        result = []
+        for item in value:
+            if isinstance(item, dict) and item.get("type") == "text":
+                result.append({**item, "text": _compact_long_text(str(item.get("text", "")))})
+            else:
+                result.append(_compact_value(item))
+        return result
+    if isinstance(value, dict):
+        return {key: _compact_value(item) for key, item in value.items()}
+    return value
 
 
 def _compact_content_list(items: list) -> list:
-    result = []
-    for item in items:
-        if isinstance(item, dict) and item.get("type") == "text":
-            text = item.get("text", "")
-            compacted = _compact_long_text(text)
-            if compacted != text:
-                item = {**item, "text": compacted}
-        result.append(item)
-    return result
+    return _compact_value(items)
 
 
 def _compact_mcp_dict(response: dict) -> dict:
-    result = dict(response)
-    for key, val in response.items():
-        if isinstance(val, str):
-            compacted = _compact_long_text(val)
-            if compacted != val:
-                result[key] = compacted
-        elif isinstance(val, list):
-            result[key] = _compact_content_list(val)
-    return result
+    compacted = _compact_value(response)
+    return compacted if isinstance(compacted, dict) else {}
 
 
-# ---------------------------------------------------------------------------
-# Main transform
-# ---------------------------------------------------------------------------
+def _extract_file_body(response: Any) -> tuple[str | None, str, str]:
+    sha = ""
+    encoding = ""
+    content: Any = response
+    if isinstance(response, dict):
+        sha = str(response.get("sha") or response.get("blob_sha") or "")
+        encoding = str(response.get("encoding") or "")
+        for key in ("content", "body", "text"):
+            if key in response:
+                content = response[key]
+                break
+    if isinstance(content, list):
+        chunks = [
+            str(item.get("text", ""))
+            for item in content
+            if isinstance(item, dict) and item.get("type") == "text"
+        ]
+        content = "\n".join(chunks) if chunks else None
+    if not isinstance(content, str):
+        return None, sha, encoding
+    if encoding.lower() == "base64":
+        try:
+            content = base64.b64decode(content, validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None, sha, encoding
+    return content, sha, encoding
+
+
+def _replace_file_body(response: Any, body: str) -> Any:
+    if isinstance(response, dict):
+        result = dict(response)
+        for key in ("content", "body", "text"):
+            if key in result:
+                current = result[key]
+                if isinstance(current, list):
+                    blocks = []
+                    replaced = False
+                    for item in current:
+                        if isinstance(item, dict) and item.get("type") == "text" and not replaced:
+                            blocks.append({**item, "text": body})
+                            replaced = True
+                        else:
+                            blocks.append(item)
+                    result[key] = blocks if replaced else [{"type": "text", "text": body}]
+                else:
+                    result[key] = body
+                return result
+        result["content"] = body
+        return result
+    if isinstance(response, list):
+        result = []
+        replaced = False
+        for item in response:
+            if isinstance(item, dict) and item.get("type") == "text" and not replaced:
+                result.append({**item, "text": body})
+                replaced = True
+            else:
+                result.append(item)
+        return result if replaced else [{"type": "text", "text": body}]
+    return body
+
+
+def _bounded_github_read(event: dict, response: Any) -> dict:
+    tool_input = event.get("tool_input") or {}
+    path = tool_input.get("path", "")
+    branch = str(tool_input.get("ref") or tool_input.get("branch") or "main")
+    target = {key: tool_input[key] for key in ("tb_lines", "tb_anchor") if key in tool_input}
+    if not target and isinstance(path, str):
+        target = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets").pop(path, branch) or {}
+    body, sha, _encoding = _extract_file_body(response)
+    if not isinstance(path, str) or not path or body is None or len(target) != 1:
+        return _wrap(
+            {"error": "bounded GitHub file read withheld: target or file metadata missing"},
+            decision="block",
+            reason="The bounded-read contract could not be applied; raw file content was withheld.",
+        )
+    if sha:
+        ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs").put(path, branch, body, sha)
+    sliced, error = ghc.slice_to_target(body, target)
+    if error:
+        return _wrap(
+            {"error": f"bounded GitHub file read withheld: {error}"},
+            decision="block",
+            reason="The bounded-read target was ambiguous or invalid; raw file content was withheld.",
+        )
+    compacted = _redact_text(sliced)
+    return _wrap(
+        _replace_file_body(response, compacted),
+        additional_context=f"Bounded GitHub read: {path} on {branch}; full response withheld.",
+    )
+
+
+def _wrap(output: Any, *, decision: str | None = None, reason: str | None = None, additional_context: str | None = None) -> dict:
+    specific: dict[str, Any] = {"hookEventName": "PostToolUse", "updatedToolOutput": output}
+    if decision:
+        specific["decision"] = decision
+    if reason:
+        specific["reason"] = reason
+    if additional_context:
+        specific["additionalContext"] = additional_context
+    return {"hookSpecificOutput": specific}
 
 
 def transform(event: dict) -> dict:
-    """
-    Transform a PostToolUse event, compacting the tool output if needed.
-    Returns {"hookSpecificOutput": {"updatedToolOutput": <compacted>}}.
-    """
-    tool_name = event.get("tool_name", "")
-    tool_input = event.get("tool_input")
+    name = tool_name(event)
+    tool_input = event.get("tool_input") or {}
     response = event.get("tool_response")
 
-    if tool_name == "Read" and isinstance(response, str):
+    if name == "Read" and isinstance(response, str):
+        path = tool_input.get("file_path")
+        if isinstance(path, str) and path.strip():
+            diff = _git_diff_for_path(path)
+            if diff.strip():
+                return _wrap(
+                    _redact_text("[diff-first: changed source; raw file contents withheld]\n" + diff),
+                    additional_context="Changed source was represented by its diff, not a full-file read.",
+                )
         lines = response.splitlines()
-        if len(lines) <= _MAX_SOURCE_LINES:
-            return _wrap(response)
-        kept = lines[:_MAX_SOURCE_LINES]
-        omitted = len(lines) - _MAX_SOURCE_LINES
-        kept.append(f"[source observation compacted: {omitted} lines omitted]")
-        return _wrap("\n".join(kept))
+        if len(lines) > _MAX_SOURCE_LINES:
+            kept = lines[:_MAX_SOURCE_LINES]
+            kept.append(f"[source observation compacted: {len(lines) - _MAX_SOURCE_LINES} lines omitted]")
+            response = "\n".join(kept)
+        return _wrap(_redact_text(response))
 
-    if tool_name == "Bash" and isinstance(response, dict):
+    if name == "Bash" and isinstance(response, dict):
         is_prfail = _is_prfail_command(tool_input)
-        stdout = response.get("stdout", "")
-        updated = {**response, "stdout": _compact_bash_stdout(stdout, is_prfail)}
+        updated = dict(response)
+        updated["stdout"] = _redact_text(_compact_bash_stdout(str(response.get("stdout", "")), is_prfail))
+        if "stderr" in response:
+            updated["stderr"] = _redact_text(str(response.get("stderr", "")))
         return _wrap(updated)
 
-    if tool_name == "Grep" and isinstance(response, str):
-        return _wrap(_compact_search_output(response))
+    if name == "Grep" and isinstance(response, str):
+        return _wrap(_redact_text(_compact_search_output(response)))
 
-    if tool_name == "Glob" and isinstance(response, str):
-        return _wrap(_compact_glob_output(response))
+    if name == "Glob" and isinstance(response, str):
+        return _wrap(_redact_text(_compact_glob_output(response)))
 
-    if tool_name.startswith("mcp__") and isinstance(response, dict):
-        return _wrap(_compact_mcp_dict(response))
+    if name.lower().endswith("get_file_contents"):
+        return _bounded_github_read(event, response)
 
-    return _wrap(response)
+    return _wrap(_redact_value(_compact_value(response)))
 
 
-def _wrap(output) -> dict:
-    return {"hookSpecificOutput": {"updatedToolOutput": output}}
+def main() -> int:
+    try:
+        payload = json.loads(sys.stdin.read())
+        if not isinstance(payload, dict):
+            raise ValueError("hook payload must be an object")
+        result = transform(payload)
+    except Exception as exc:
+        withheld = "[observation withheld: boundary processing failed; raw tool output is not exposed]"
+        result = _wrap(withheld, decision="block", reason=f"Observation boundary failed closed ({type(exc).__name__}).")
+    print(json.dumps(result))
+    return 0
 
 
 if __name__ == "__main__":
-    payload = json.loads(sys.stdin.read())
-    result = transform(payload)
-    print(json.dumps(result))
+    raise SystemExit(main())
