@@ -12,7 +12,7 @@ from pathlib import Path
 
 import qe_registry_refs as refs
 
-# Paths can be monkeypatched by tests.
+# Registry IDs are prefix-qualified numeric identifiers with no upper digit limit.\nID_RE = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")\n\n# Paths can be monkeypatched by tests.
 _REPO = Path(__file__).resolve().parents[4]
 REGISTRY_PATH = _REPO / "config" / "quality_registry.json"
 OVERLAY_DIR = REGISTRY_PATH.with_suffix(".d")
