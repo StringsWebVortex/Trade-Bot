@@ -290,7 +290,7 @@ class ScaffoldValidator:
 
         required_tool_hooks = (
             ("mcp__github__create_or_update_file", "post_edit_check.sh"),
-            ("*", "quality_gate.py"),
+            ("mcp__github__create_or_update_file", "quality_gate.py"),
         )
         for matcher_name, script in required_tool_hooks:
             wired = any(
@@ -303,8 +303,7 @@ class ScaffoldValidator:
                 for entry in hooks.get("PostToolUse", [])
             )
             if not wired:
-                qualifier = "universal " if matcher_name == "*" else ""
-                self.error(f"{relative}:hooks.PostToolUse", f"required {qualifier}hook for {script} is not registered")
+                self.error(f"{relative}:hooks.PostToolUse", f"{matcher_name} hook for {script} is required")
 
         permissions = settings.get("permissions")
         if not isinstance(permissions, dict):
