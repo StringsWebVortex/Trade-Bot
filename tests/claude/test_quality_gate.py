@@ -82,13 +82,15 @@ def test_native_policy_edit_runs_both_local_validators(monkeypatch, capsys, tmp_
     (tmp_path / ".claude").mkdir()
     (tmp_path / "config").mkdir()
     code, output = _run(
-        {"tool_name": "Edit", "tool_input": {"file_path": "config/quality_registry.json"}},
+        {"tool_name": "Edit", "tool_input": {"file_path": ".claude/skills/quality-engineering/SKILL.md"}},
         monkeypatch,
         capsys,
     )
     assert code == 0
-    assert len(calls) == 1
-    assert "qe_evidence.py" in calls[0][0][1]
+    assert len(calls) == 2
+    commands = [call[0][1] for call in calls]
+    assert any("validate_scaffold.py" in command for command in commands)
+    assert any("qe_evidence.py" in command for command in commands)
     assert output.err == ""
 
 
