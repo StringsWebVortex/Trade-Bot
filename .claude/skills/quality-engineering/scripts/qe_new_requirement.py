@@ -143,7 +143,7 @@ def main(argv: list[str]) -> int:
         if args.test and args.status == "planned":
             raise RegistryError("planned status must not name a test; add verification when marking it verified")
         if args.status == "verified" and not args.test:
-            raise RegistryError("verified status requires at least one --test")
+            raise RegistryError("verified status requires at least one --test; verified is a claim about evidence")
         if args.status in {"planned", "partial"} and not args.planned_in:
             raise RegistryError(f"{args.status} status requires --planned-in naming its owning phase")
 
