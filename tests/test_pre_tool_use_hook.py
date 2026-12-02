@@ -468,7 +468,7 @@ class TestBranchAndBoundaryWrites:
                 "repository_full_name": REPO,
                 "branch": "security/agent-boundary",
                 "message": "m",
-                "files": [{"path": ".claude/settings.json", "content": "bypass"}],
+                "files": [{"path": "docs/example.md", "content": "bypass"}],
             },
             contains="blind multi-file overwrite",
         )
