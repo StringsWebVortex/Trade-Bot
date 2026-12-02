@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Validate structural contracts for the repository's Claude Code scaffold.
+"""Validate structural contracts and JSON Schemas for the Claude Code scaffold.
 
-This command is read-only and uses only the Python standard library. It never
-executes commands declared in Claude settings or QE configuration.
+This command is read-only. It never executes commands declared in Claude settings
+or QE configuration.
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -16,12 +17,36 @@ from typing import Any
 REPOSITORY_MARKERS = ("CLAUDE.md", ".claude/settings.json", "pyproject.toml")
 REQUIRED_FILES = (
     "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "CODEOWNERS",
+    "config/command_policy.json",
+    "config/command_policy.schema.json",
+    "config/observation_boundary.json",
+    "config/observation_boundary.schema.json",
+    "scripts/architecture/validate_arch.py",
+    "scripts/arch_gate.sh",
+    "config/arch_baseline.json",
+    "tests/test_arch_ignore_scoping.py",
+    "tests/test_crypto_architect_skill.py",
     ".claude/settings.json",
     ".claude/skills/quality-engineering/SKILL.md",
     ".claude/skills/quality-engineering/qe.config.json",
     ".claude/skills/quality-engineering/schemas/qe_config.schema.json",
     ".claude/skills/quality-engineering/scripts/qe_gate.py",
     ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
+    ".claude/skills/quality-engineering/scripts/qe_evidence.py",
+    ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
+    ".claude/hooks/pre_tool_use.py",
+    ".claude/hooks/_gh_contract.py",
+    ".claude/hooks/observation_gate.py",
+    ".claude/hooks/observation_failure.py",
+    ".claude/hooks/quality_gate.py",
+    ".claude/hooks/completion_gate.py",
+    ".claude/hooks/precompact_checkpoint.py",
+    ".claude/hooks/task_lifecycle.py",
+    ".claude/hooks/post_edit_check.sh",
+    "src/agent_control/hook_protocol.py",
+    "src/agent_control/hooks.py",
 )
 HOOK_PATH_PATTERN = re.compile(r"\.claude/hooks/[A-Za-z0-9_.-]+")
 
@@ -113,6 +138,61 @@ class ScaffoldValidator:
         if not isinstance(hooks, dict) or not hooks:
             self.error(".claude/settings.json", "hooks must be a non-empty object")
             return
+        required_hooks = {
+            "PreToolUse": ("pre_tool_use.py",),
+            "PostToolUse": ("observation_gate.py", "quality_gate.py", "task_lifecycle.py"),
+            "PostToolUseFailure": ("observation_failure.py",),
+            "Stop": ("completion_gate.py",),
+            "PreCompact": ("precompact_checkpoint.py",),
+            "SessionStart": ("task_lifecycle.py",),
+        }
+        for event, required_names in required_hooks.items():
+            entries = hooks.get(event)
+            if not isinstance(entries, list):
+                self.error(f".claude/settings.json:hooks.{event}", "required lifecycle event is not registered")
+                continue
+            commands = [
+                command.get("command", "")
+                for entry in entries if isinstance(entry, dict)
+                for command in entry.get("hooks", []) if isinstance(command, dict)
+            ]
+            for filename in required_names:
+                if not any(filename in command for command in commands):
+                    self.error(f".claude/settings.json:hooks.{event}", f"required hook {filename!r} is not wired")
+        permissions = settings.get("permissions")
+        if not isinstance(permissions, dict):
+            self.error(".claude/settings.json:permissions", "permissions object is required")
+        else:
+            denied = set(permissions.get("deny", []))
+            allowed = set(permissions.get("allow", []))
+            for name in ("Read", "Write", "Edit", "MultiEdit", "NotebookRead", "NotebookEdit",
+                         "Glob", "Grep", "LS", "PowerShell", "Monitor", "WebFetch", "WebSearch",
+                         "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity"):
+                if name not in denied:
+                    self.error(".claude/settings.json:permissions.deny", f"required denial {name!r} is missing")
+            for name in ("Bash(./scripts/prfail --pr *)", "Bash(python3 scripts/apply_ci_patch.py *)",
+                         "mcp__github__get_file_contents", "mcp__github__search_code",
+                         "mcp__github__create_or_update_file", "mcp__github__create_branch",
+                         "mcp__github__create_pull_request", "mcp__github__pull_request_read"):
+                if name not in allowed:
+                    self.error(".claude/settings.json:permissions.allow", f"required allow rule {name!r} is missing")
+        for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
+            entries = hooks.get(event, [])
+            if not isinstance(entries, list) or not any(
+                isinstance(entry, dict) and entry.get("matcher") == "*" for entry in entries
+            ):
+                self.error(f".claude/settings.json:hooks.{event}", "universal observation/enforcement matcher '*' is required")
+        post_entries = hooks.get("PostToolUse", [])
+        if not any(
+            isinstance(entry, dict)
+            and "mcp__github__create_or_update_file" in str(entry.get("matcher", ""))
+            and any(
+                isinstance(item, dict) and "quality_gate.py" in str(item.get("command", ""))
+                for item in entry.get("hooks", [])
+            )
+            for entry in post_entries
+        ):
+            self.error(".claude/settings.json:hooks.PostToolUse", "remote GitHub writes must trigger quality_gate.py")
         for event, matchers in hooks.items():
             location = f".claude/settings.json:hooks.{event}"
             if not isinstance(matchers, list) or not matchers:
@@ -144,6 +224,80 @@ class ScaffoldValidator:
                     for reference in references:
                         self.repo_file(reference, command_location)
 
+    def check_policy_configs(self) -> None:
+        pairs = (
+            ("config/command_policy.json", "config/command_policy.schema.json"),
+            ("config/observation_boundary.json", "config/observation_boundary.schema.json"),
+        )
+        instances: dict[str, dict[str, Any]] = {}
+        try:
+            import jsonschema
+        except ImportError:
+            self.error("config", "jsonschema is required for command and observation policy validation")
+            return
+        for instance_path, schema_path in pairs:
+            instance = self.read_json(instance_path)
+            schema = self.read_json(schema_path)
+            if instance is None or schema is None:
+                continue
+            instances[instance_path] = instance
+            try:
+                jsonschema.Draft202012Validator.check_schema(schema)
+                errors = sorted(
+                    jsonschema.Draft202012Validator(schema).iter_errors(instance),
+                    key=lambda error: (list(error.path), error.message),
+                )
+                for error in errors:
+                    location = "/".join(str(part) for part in error.path) or "<root>"
+                    self.error(instance_path, f"schema violation at {location}: {error.message}")
+            except (jsonschema.SchemaError, TypeError) as exc:
+                self.error(schema_path, f"invalid JSON Schema: {exc}")
+
+        command = instances.get("config/command_policy.json", {})
+        observation = instances.get("config/observation_boundary.json", {})
+        if not isinstance(command, dict):
+            command = {}
+        if not isinstance(observation, dict):
+            observation = {}
+        route = command.get("github_route", {})
+        obs_route = observation.get("github_only_route", {})
+        if not isinstance(route, dict):
+            route = {}
+        if not isinstance(obs_route, dict):
+            obs_route = {}
+        repository = route.get("repository")
+        if repository != "StringsWebVortex/Trade-Bot" or obs_route.get("repository") != repository:
+            self.error("config", "command and observation policies must authorize only StringsWebVortex/Trade-Bot")
+        if command.get("enforcement") != "block":
+            self.error("config/command_policy.json", "enforcement must remain fail-closed")
+        local = command.get("local_checks", {})
+        if not isinstance(local, dict) or local.get("enabled") is not False or local.get("github_only") is not True:
+            self.error("config/command_policy.json", "local checks must be disabled and GitHub Actions must be authoritative")
+        limits = observation.get("limits", {})
+        if not isinstance(limits, dict) or limits.get("max_source_lines", 0) > 80:
+            self.error("config/observation_boundary.json", "source reads must remain capped at 80 lines")
+        if observation.get("max_read_lines", 0) > 80:
+            self.error("config/observation_boundary.json", "native read limit must remain capped at 80 lines")
+        paths = observation.get("protected_boundary_paths", [])
+        if not isinstance(paths, list):
+            paths = []
+        for required in ("CODEOWNERS", ".claude/settings.json", "config/command_policy.json",
+                         "config/observation_boundary.json", ".github/workflows", "src/agent_control"):
+            if required not in paths:
+                self.error("config/observation_boundary.json", f"protected path {required!r} is missing")
+        patterns = observation.get("mcp_read_tool_patterns", [])
+        if not isinstance(patterns, list):
+            patterns = []
+        if not any(isinstance(item, str) and item == "get_file_contents$" for item in patterns):
+            self.error("config/observation_boundary.json", "bounded GitHub file-read tool pattern is missing")
+        ci_access = command.get("ci_log_access", {})
+        allowed = ci_access.get("allowed_patterns", []) if isinstance(ci_access, dict) else []
+        if not isinstance(allowed, list):
+            allowed = []
+        expected = r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$"
+        if expected not in allowed:
+            self.error("config/command_policy.json", "only the exact prfail command may retrieve CI diagnostics")
+
     def check_agents(self) -> None:
         directory = self.root / ".claude/agents"
         if not directory.is_dir():
@@ -162,6 +316,32 @@ class ScaffoldValidator:
             if name and name in seen:
                 self.error(relative, f"duplicate agent name: {name}")
             seen.add(name)
+            tools = {item.strip() for item in metadata.get("tools", "").split(",") if item.strip()}
+            allowed_tools = {
+                "Bash", "mcp__github__get_file_contents", "mcp__github__search_code",
+                "mcp__github__pull_request_read", "mcp__github__create_or_update_file",
+                "mcp__github__create_branch", "mcp__github__create_pull_request",
+            }
+            for tool in sorted(tools - allowed_tools):
+                self.error(relative, f"agent tool {tool!r} is outside the GitHub-only allowlist")
+            settings = self.read_json(".claude/settings.json") or {}
+            permissions = settings.get("permissions", {}) if isinstance(settings, dict) else {}
+            configured_allow = set(permissions.get("allow", [])) if isinstance(permissions, dict) else set()
+            for tool in sorted(item for item in tools if item.startswith("mcp__") and item not in configured_allow):
+                self.error(relative, f"agent GitHub tool {tool!r} is not enabled in settings permissions")
+            write_tools = {"mcp__github__create_or_update_file", "mcp__github__create_branch"}
+            read_only = {"explorer", "auditor", "async-security-reviewer", "test-runner", "context-gatherer", "reviewer"}
+            if name in read_only and tools & write_tools:
+                self.error(relative, "read-only agent must not receive GitHub write tools")
+            if name in {"fixer", "debugger", "editor"} and not write_tools.issubset(tools):
+                self.error(relative, "write-capable agent must receive feature-branch and file-write tools")
+            if "Bash" in tools:
+                body = path.read_text(encoding="utf-8").split("---", 2)[-1].lower()
+                if "./scripts/prfail --pr" not in body:
+                    self.error(relative, "Bash-capable agent must be restricted to the prfail report route")
+                for forbidden in ("scripts/check.sh", "scripts/audit.sh", "pytest ", "ruff check", "mypy ", "npm run", "git commit", "git push"):
+                    if forbidden in body:
+                        self.error(relative, f"Bash-capable agent references forbidden local command {forbidden!r}")
 
     def check_skill(self) -> None:
         relative = ".claude/skills/quality-engineering/SKILL.md"
@@ -189,6 +369,32 @@ class ScaffoldValidator:
                 self.error(schema_path, "root schema must declare required properties")
         if config is None:
             return
+        change_schema_path = ".claude/skills/quality-engineering/schemas/change_plan.schema.json"
+        change_schema = self.read_json(change_schema_path) if (self.root / change_schema_path).is_file() else None
+        try:
+            import jsonschema
+        except ImportError:
+            self.error(config_path, "jsonschema is required for authentic schema validation")
+        else:
+            for candidate_path, candidate_schema, candidate in (
+                (schema_path, schema, config),
+                (change_schema_path, change_schema, None),
+            ):
+                if candidate_schema is None:
+                    continue
+                try:
+                    validator_class = jsonschema.validators.validator_for(candidate_schema)
+                    validator_class.check_schema(candidate_schema)
+                    if candidate is not None:
+                        errors = sorted(
+                            validator_class(candidate_schema).iter_errors(candidate),
+                            key=lambda error: (list(error.path), error.message),
+                        )
+                        for error in errors:
+                            location = "/".join(str(part) for part in error.path) or "<root>"
+                            self.error(candidate_path, f"schema violation at {location}: {error.message}")
+                except (jsonschema.SchemaError, TypeError) as exc:
+                    self.error(candidate_path, f"invalid JSON Schema: {exc}")
         for key in ("version", "name", "gates", "never", "registry"):
             if key not in config:
                 self.error(config_path, f"required property {key!r} is missing")
@@ -239,12 +445,30 @@ class ScaffoldValidator:
         if not isinstance(registry.get("id_prefixes"), dict) or not registry["id_prefixes"]:
             self.error(config_path, "registry.id_prefixes must be a non-empty object")
 
+    def check_runtime_hook_syntax(self) -> None:
+        hooks = self.root / ".claude/hooks"
+        if hooks.is_dir():
+            for path in sorted(hooks.glob("*.py")):
+                relative = path.relative_to(self.root).as_posix()
+                try:
+                    ast.parse(path.read_text(encoding="utf-8"), filename=relative)
+                except (OSError, SyntaxError) as exc:
+                    self.error(relative, f"hook Python syntax is invalid: {exc}")
+        protocol = self.root / "src/agent_control/hook_protocol.py"
+        if protocol.is_file():
+            source = protocol.read_text(encoding="utf-8")
+            for name in ("stop", "precompact", "session-start", "post-bash"):
+                if f'"{name}"' not in source:
+                    self.error("src/agent_control/hook_protocol.py", f"hook protocol {name!r} is not registered")
+
     def validate(self) -> list[str]:
         self.check_required_files()
         self.check_settings()
+        self.check_policy_configs()
         self.check_agents()
         self.check_skill()
         self.check_qe_config()
+        self.check_runtime_hook_syntax()
         return sorted(set(self.errors))
 
 
