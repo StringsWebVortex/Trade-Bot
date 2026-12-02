@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -106,54 +108,88 @@ def write_within_budget(before: str, after: str) -> tuple[bool, str]:
 
 
 class BlobStore:
-    """Stores fetched file bodies keyed by path + branch."""
+    """Stores fetched file bodies in owner-only, atomic state files."""
 
     def __init__(self, directory: Path) -> None:
         self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True)
+        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            self._dir.chmod(0o700)
+        except OSError:
+            pass
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
         return self._dir / digest
 
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
-        self._key(path, branch).write_text(json.dumps({"body": body, "sha": sha}))
+        if not path or not branch or not isinstance(body, str) or not sha:
+            raise ValueError("blob cache requires a path, branch, body, and GitHub SHA")
+        key = self._key(path, branch)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self._dir, prefix=".blob-", delete=False
+        ) as handle:
+            json.dump({"body": body, "sha": sha}, handle)
+            temporary = Path(handle.name)
+        try:
+            temporary.chmod(0o600)
+            os.replace(temporary, key)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def get(self, path: str, branch: str) -> dict | None:
         key = self._key(path, branch)
-        if not key.exists():
+        if key.is_symlink() or not key.is_file():
             return None
         try:
+            key.chmod(0o600)
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
-        return value if isinstance(value, dict) else None
+        if not isinstance(value, dict) or not isinstance(value.get("body"), str) or not isinstance(value.get("sha"), str):
+            return None
+        return value
 
 
 class ReadTargetStore:
-    """One-shot store for private tb_ read targets removed before MCP dispatch."""
+    """One-shot store for private bounded-read targets removed before MCP dispatch."""
 
     def __init__(self, directory: Path) -> None:
         self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True)
+        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            self._dir.chmod(0o700)
+        except OSError:
+            pass
 
     def _key(self, path: str, branch: str) -> Path:
-        digest = hashlib.sha256(f"{path}\\x00{branch}".encode()).hexdigest()
+        digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
         return self._dir / digest
 
     def put(self, path: str, branch: str, target: dict) -> None:
-        if set(target) not in ({"tb_lines"}, {"tb_anchor"}):
+        if not path or not branch or set(target) not in ({"tb_lines"}, {"tb_anchor"}):
             raise ValueError("exactly one supported bounded-read target is required")
-        temporary = self._key(path, branch).with_suffix(".tmp")
-        temporary.write_text(json.dumps(target), encoding="utf-8")
-        temporary.replace(self._key(path, branch))
+        key = self._key(path, branch)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self._dir, prefix=".target-", delete=False
+        ) as handle:
+            json.dump(target, handle)
+            temporary = Path(handle.name)
+        try:
+            temporary.chmod(0o600)
+            os.replace(temporary, key)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def pop(self, path: str, branch: str) -> dict | None:
         key = self._key(path, branch)
+        if key.is_symlink() or not key.is_file():
+            return None
         try:
+            key.chmod(0o600)
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return None
+            value = None
         try:
             key.unlink()
         except OSError:
