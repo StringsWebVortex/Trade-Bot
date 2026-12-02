@@ -31,9 +31,9 @@ Registry: GOV-063, GOV-064 (config/quality_registry.json).
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from datetime import datetime
-import os
 from typing import Any, TextIO
 
 from src.agent_control.git_safety import git_invocations
