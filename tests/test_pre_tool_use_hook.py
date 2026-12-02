@@ -355,6 +355,19 @@ class TestBranchAndBoundaryWrites:
         assert decision["permissionDecision"] == "allow"
 
     @pytest.mark.parametrize("branch", ["main", "master", "", None])
+    def test_requirement_overlay_entry_can_be_added_on_a_feature_branch(self) -> None:
+        decision = decide(
+            "mcp__github__create_or_update_file",
+            {
+                "repository_full_name": REPO,
+                "branch": "security/quality-registry-entry",
+                "path": "config/quality_registry.d/GOV-900.json",
+                "content": "{}",
+                "message": "add a reviewed requirement entry",
+            },
+        )
+        assert decision["permissionDecision"] == "allow"
+
     def test_writes_without_a_feature_branch_are_denied(self, branch: str | None) -> None:
         args = {
             "repository_full_name": REPO,
