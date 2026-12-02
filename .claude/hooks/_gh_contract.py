@@ -151,12 +151,19 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
         return block, ""
 
     if "tb_anchor" in target:
-        anchor = str(target["tb_anchor"])
+        anchor = str(target["tb_anchor"]).strip()
+        if not anchor:
+            return "", "anchor must be a non-empty string"
         matches = [i for i, line in enumerate(lines) if anchor in line]
+        if not matches:
+            return "", "anchor is not present in the file"
         if len(matches) > 1:
             return "", f"anchor matches {len(matches)} lines — make it unique"
-        capped = lines[:HARD_MAX_TARGET_LINES]
-        block = "\n".join(f"{i + 1}| {line}" for i, line in enumerate(capped))
+        index = matches[0]
+        start = max(0, index - 10)
+        end = min(len(lines), index + 11, start + HARD_MAX_TARGET_LINES)
+        selected = lines[start:end]
+        block = "\n".join(f"{i + start + 1}| {line}" for i, line in enumerate(selected))
         return block, ""
 
     return "", "no target specified"
@@ -190,7 +197,9 @@ def _pr_number_from_url(url: str) -> int | None:
 # Tools allowed with specific routing contracts.
 CONTRACTS: dict[str, str] = {
     "create_or_update_file": "write-budget + delta-patch route",
-    "get_file_contents": "read with target narrowing; CI URLs return verdict",
+    "get_file_contents": "repository-scoped read with target narrowing; CI URLs denied",
+    "search_code": "repository-scoped code search",
+    "create_pull_request": "pull request creation restricted to main",
     "pull_request_read": "CI check-status methods return verdict",
     "get_workflow_run_logs": "CI log — verdict only",
     "list_workflow_run_artifacts": "CI artifact listing — verdict only",
@@ -236,7 +245,7 @@ CONTRACTS: dict[str, str] = {
 
 # Tools explicitly denied. All values must be non-empty reason strings.
 DENIED_TOOLS: dict[str, str] = {
-    "push_files": "Direct multi-file push bypasses the write-budget and delta-patch contract.",
+    "push_files": "Blind multi-file overwrite bypasses the write-budget and delta-patch contract.",
     "delete_file": "File deletion requires a governance review outside this session.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
     "create_repository": "Repository creation requires explicit owner approval.",
