@@ -75,6 +75,14 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "tests/test_pre_tool_use_hook.py",
         "tests/test_github_route_contract.py",
         "src/agent_control",
+        "scripts/architecture",
+        "scripts/arch_gate.sh",
+        "scripts/claude/validate_scaffold.py",
+        "config/arch_baseline.json",
+        "tests/test_arch_ignore_scoping.py",
+        "tests/test_arch_baseline_is_current.py",
+        "tests/test_law12_cipher_suite_pattern.py",
+        "tests/test_crypto_architect_skill.py",
     }
 )
 
@@ -103,13 +111,19 @@ def _repository_name() -> str:
 def _repo_matches(data: dict[str, Any]) -> bool:
     expected = _repository_name().lower()
     references: list[str] = []
-    for key in ("repository_full_name", "repository_name", "full_name"):
+    for key in ("repository_full_name", "repository_name", "repo_full_name", "full_name"):
         value = data.get(key)
         if isinstance(value, str) and value.strip():
             references.append(value.strip().lower())
     owner, repo = data.get("owner"), data.get("repo")
     if isinstance(owner, str) and isinstance(repo, str):
         references.append(f"{owner}/{repo}".lower())
+    for value in data.values():
+        if not isinstance(value, str) or "github.com/" not in value.lower():
+            continue
+        match = re.search(r"github\.com/(?:repos/)?([^/]+)/([^/#?]+)", value, re.IGNORECASE)
+        if match:
+            references.append(f"{match.group(1)}/{match.group(2)}".lower())
     if not references or any(value != expected for value in references):
         return False
     return True
@@ -123,37 +137,6 @@ def _path_is_protected(value: str) -> bool:
         normalized == item or normalized.startswith(item.rstrip("/") + "/")
         for item in PROTECTED_BOUNDARY_PATHS
     )
-
-
-def _read_boundary_violation(event: dict, policy: dict) -> str:
-    if event.get("tool_name") != "Read":
-        return ""
-    data = event.get("tool_input") or {}
-    limit = data.get("limit")
-    configured = policy.get("limits", {}) if isinstance(policy, dict) else {}
-    maximum = configured.get("max_source_lines", 80) if isinstance(configured, dict) else 80
-    if not isinstance(maximum, int) or isinstance(maximum, bool):
-        maximum = 80
-    maximum = min(maximum, 80)
-    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
-        return f"Read must specify a positive line limit no greater than {maximum}."
-    if limit > maximum:
-        return f"Read limit {limit} exceeds the hard {maximum}-line observation boundary."
-    return ""
-
-
-def _protected_boundary_violation(event: dict) -> str:
-    name = str(event.get("tool_name", ""))
-    data = event.get("tool_input") or {}
-    candidates = [data.get("file_path"), data.get("path")]
-    if name == "Bash":
-        command = str(data.get("command", ""))
-        candidates.extend(re.findall(r"(?:>|>>|tee\s+)\s*([./A-Za-z0-9_-][A-Za-z0-9_./-]*)", command))
-        candidates.extend(re.findall(r"diff --git a/(\S+) b/", command))
-    for candidate in candidates:
-        if isinstance(candidate, str) and _path_is_protected(candidate):
-            return f"Protected observation-boundary path cannot be mutated: {candidate}"
-    return ""
 
 
 def _valid_patch_command(command: str) -> tuple[bool, str]:
@@ -237,7 +220,7 @@ def _route_pull_request_read(tool_input: dict) -> dict:
     if method in _CI_TOOL_METHODS:
         return _route_ci_tool("pull_request_read", tool_input)
     if method in {"get_comments", "get_reviews", "get_review_comments"}:
-        return {"permissionDecision": "deny", "permissionDecisionReason": "Arbitrary PR-comment and review bodies are denied."}
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"PR comment/review method '{method}' is denied; arbitrary bodies are blocked."}
     if method in {"get_diff", "get_files", "get_commits"}:
         return {"permissionDecision": "deny", "permissionDecisionReason": f"Whole-PR report method '{method}' is denied."}
     if method != "get":
@@ -369,7 +352,7 @@ def _github_route_violation(event: dict) -> str:
     if base_tool in ghc.DENIED_TOOLS:
         return ghc.DENIED_TOOLS[base_tool]
     if base_tool not in ghc.CONTRACTS:
-        return f"Unverified GitHub MCP tool '{base_tool}' is denied."
+        return f"GitHub-only boundary: unverified GitHub MCP tool '{base_tool}' is denied."
 
     if base_tool in _ALWAYS_CI_TOOLS:
         return str(_route_ci_tool(base_tool, tool_input).get("permissionDecisionReason", "CI data access is denied."))
