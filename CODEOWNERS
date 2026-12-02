@@ -1,5 +1,25 @@
-# Scaffold files — require review to prevent silent removal
-/.claude/          @zulqarnain106612-cpu
-/CLAUDE.md         @zulqarnain106612-cpu
-/scripts/audit.sh  @zulqarnain106612-cpu
-/.github/workflows/ci.yml @zulqarnain106612-cpu
+# Repository-wide owner
+* @zulqarnain106612-cpu
+
+# Agent scaffold and control plane
+/.claude/ @zulqarnain106612-cpu
+/CLAUDE.md @zulqarnain106612-cpu
+/CONTRIBUTING.md @zulqarnain106612-cpu
+/AGENTS.md @zulqarnain106612-cpu
+/CODEOWNERS @zulqarnain106612-cpu
+/config/command_policy.json @zulqarnain106612-cpu
+/config/observation_boundary.json @zulqarnain106612-cpu
+/config/arch_baseline.json @zulqarnain106612-cpu
+/config/quality_registry.json @zulqarnain106612-cpu
+/common/command_schema.py @zulqarnain106612-cpu
+/src/agent_control/ @zulqarnain106612-cpu
+/scripts/architecture/ @zulqarnain106612-cpu
+/scripts/arch_gate.sh @zulqarnain106612-cpu
+/scripts/claude/ @zulqarnain106612-cpu
+/.github/workflows/ @zulqarnain106612-cpu
+/Dockerfile @zulqarnain106612-cpu
+/pyproject.toml @zulqarnain106612-cpu
+/requirements*.txt @zulqarnain106612-cpu
+/tests/test_*boundary*.py @zulqarnain106612-cpu
+/tests/test_pre_tool_use_hook.py @zulqarnain106612-cpu
+/tests/test_github_route_contract.py @zulqarnain106612-cpu
