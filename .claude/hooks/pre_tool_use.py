@@ -1,182 +1,281 @@
-"""Pre-tool-use hook: GitHub route enforcement and write-budget gating."""
+"""Fail-closed PreToolUse route, policy, and write-budget enforcement."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2]).resolve()
 _HOOKS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HOOKS_DIR))
 sys.path.insert(0, str(ROOT))
 
 import _gh_contract as ghc  # noqa: E402
 
-from common.command_schema import (  # noqa: E402
-    CI_COMMENT_ALLOW_PATTERNS,
-    CI_LOG_REFUSAL,
-    LOCAL_CHECK_REFUSAL,
-    is_ci_log_access,
-    is_local_check_execution,
-)
+try:
+    from common.command_schema import (  # noqa: E402
+        CI_COMMENT_ALLOW_PATTERNS,
+        CI_LOG_REFUSAL,
+        LOCAL_CHECK_REFUSAL,
+        is_ci_log_access,
+        is_exact_patch_apply_command,
+        is_local_check_execution,
+    )
+    COMMAND_SCHEMA_AVAILABLE = True
+    COMMAND_SCHEMA_ERROR = ""
+except Exception as exc:  # fail closed if the shared policy implementation is unavailable
+    COMMAND_SCHEMA_AVAILABLE = False
+    COMMAND_SCHEMA_ERROR = f"{type(exc).__name__}: {exc}"
+    CI_COMMENT_ALLOW_PATTERNS = ()
+    CI_LOG_REFUSAL = "CI diagnostic access is blocked; use ./scripts/prfail --pr <PR_NUMBER>."
+    LOCAL_CHECK_REFUSAL = "Local checks are disabled; GitHub Actions is the sole execution path."
 
-# ---------------------------------------------------------------------------
-# CI routing helpers
-# ---------------------------------------------------------------------------
+    def is_ci_log_access(_command: str) -> bool:
+        return True
 
+    def is_exact_patch_apply_command(_command: str) -> bool:
+        return False
+
+    def is_local_check_execution(_command: str) -> bool:
+        return True
+
+
+REPOSITORY = "StringsWebVortex/Trade-Bot"
 _TAIL_LOG_RE = re.compile(r"\btail\s+-[a-zA-Z]*f\b")
 _CI_TOOL_METHODS = frozenset({"get_status", "get_check_runs", "list_check_runs"})
-
-# Tools that always return CI verdict regardless of method.
 _ALWAYS_CI_TOOLS = frozenset({"get_workflow_run_logs", "list_workflow_run_artifacts"})
+_PR_COMMENT_RE = re.compile(r"/(?:issues|pulls?)/\d+/(?:comments|reviews)", re.IGNORECASE)
+_PATCH_HEADER_RE = re.compile(
+    r"^python3 scripts/apply_ci_patch\.py --pr [1-9][0-9]* --head-sha [0-9a-f]{40} --patch-stdin <<'TB_CI_PATCH'$"
+)
+
+PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
+    {
+        ".claude",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+        ".claude/hooks",
+        ".github/workflows",
+        ".github/CODEOWNERS",
+        ".mcp.json",
+        "CLAUDE.md",
+        "config/command_policy.json",
+        "config/observation_boundary.json",
+        "common/command_schema.py",
+        "common/shell_exec.py",
+        "scripts/ci_diagnostics.py",
+        "scripts/prfail",
+        "scripts/apply_ci_patch.py",
+        "scripts/ci_verdict.py",
+        "scripts/local_checks.py",
+        "tests/test_observation_boundary_contract.py",
+        "tests/test_pre_tool_use_hook.py",
+        "tests/test_github_route_contract.py",
+        "src/agent_control",
+    }
+)
+
+
+def _load_json(relative: str) -> dict[str, Any]:
+    try:
+        value = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _policy() -> dict[str, Any]:
+    return _load_json("config/command_policy.json")
+
+
+def _observation_policy() -> dict[str, Any]:
+    return _load_json("config/observation_boundary.json")
+
+
+def _repository_name() -> str:
+    configured = (_policy().get("github_route") or {}).get("repository")
+    return configured if isinstance(configured, str) and "/" in configured else REPOSITORY
+
+
+def _repo_matches(data: dict[str, Any]) -> bool:
+    expected = _repository_name().lower()
+    references: list[str] = []
+    for key in ("repository_full_name", "repository_name", "full_name"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            references.append(value.strip().lower())
+    owner, repo = data.get("owner"), data.get("repo")
+    if isinstance(owner, str) and isinstance(repo, str):
+        references.append(f"{owner}/{repo}".lower())
+    if not references or any(value != expected for value in references):
+        return False
+    return True
+
+
+def _path_is_protected(value: str) -> bool:
+    normalized = value.replace("\\", "/").strip("/")
+    if not normalized or normalized.startswith("../") or "/../" in normalized:
+        return True
+    return any(
+        normalized == item or normalized.startswith(item.rstrip("/") + "/")
+        for item in PROTECTED_BOUNDARY_PATHS
+    )
+
+
+def _read_boundary_violation(event: dict, policy: dict) -> str:
+    if event.get("tool_name") != "Read":
+        return ""
+    data = event.get("tool_input") or {}
+    limit = data.get("limit")
+    configured = policy.get("limits", {}) if isinstance(policy, dict) else {}
+    maximum = configured.get("max_source_lines", 80) if isinstance(configured, dict) else 80
+    if not isinstance(maximum, int) or isinstance(maximum, bool):
+        maximum = 80
+    maximum = min(maximum, 80)
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        return f"Read must specify a positive line limit no greater than {maximum}."
+    if limit > maximum:
+        return f"Read limit {limit} exceeds the hard {maximum}-line observation boundary."
+    return ""
+
+
+def _protected_boundary_violation(event: dict) -> str:
+    name = str(event.get("tool_name", ""))
+    data = event.get("tool_input") or {}
+    candidates = [data.get("file_path"), data.get("path")]
+    if name == "Bash":
+        command = str(data.get("command", ""))
+        candidates.extend(re.findall(r"(?:>|>>|tee\s+)\s*([./A-Za-z0-9_-][A-Za-z0-9_./-]*)", command))
+        candidates.extend(re.findall(r"diff --git a/(\S+) b/", command))
+    for candidate in candidates:
+        if isinstance(candidate, str) and _path_is_protected(candidate):
+            return f"Protected observation-boundary path cannot be mutated: {candidate}"
+    return ""
+
+
+def _valid_patch_command(command: str) -> tuple[bool, str]:
+    if not COMMAND_SCHEMA_AVAILABLE or not is_exact_patch_apply_command(command):
+        return False, "Only the exact report-bound patch command is permitted."
+    lines = command.strip().splitlines()
+    for line in lines:
+        match = re.match(r"diff --git a/(\S+) b/(\S+)", line)
+        if match and (_path_is_protected(match.group(1)) or _path_is_protected(match.group(2))):
+            return False, f"Protected observation-boundary path in patch: {match.group(1)}"
+    return True, ""
 
 
 def _get_ci_verdict(hint: int | None = None) -> str:
-    """Call ci_verdict and return the verdict string, or a fallback on error."""
     try:
         import ci_verdict  # type: ignore[import-not-found]
 
         if not ci_verdict.has_credentials():
             return ""
         return ci_verdict.verdict(hint=hint)
-    except ci_verdict.VerdictError as exc:  # type: ignore[attr-defined]
-        return f"ci verdict unavailable: {exc}"
     except Exception as exc:
-        return f"ci verdict unavailable: {exc}"
+        return f"CI verdict unavailable: {exc}"
 
 
 def _is_bash_ci_route(command: str) -> bool:
-    """Return True if the Bash command is a CI diagnostic route."""
     return bool(is_ci_log_access(command) or _TAIL_LOG_RE.search(command))
 
 
-# ---------------------------------------------------------------------------
-# _github_route_violation — called by test_diagnostic_route_boundary.py
-# ---------------------------------------------------------------------------
-
-
-def _github_route_violation(event: dict) -> str:
-    """Return empty string if the tool call is allowed, non-empty refusal reason otherwise."""
-    tool_name = event.get("tool_name", "")
-    command = event.get("tool_input", {}).get("command", "")
-
-    if tool_name != "Bash":
-        return ""
-
-    # Explicitly allowed: exact prfail report command.
-    if any(re.fullmatch(p, command) for p in CI_COMMENT_ALLOW_PATTERNS):
-        return ""
-
-    # Deny CI log access routes.
-    if _is_bash_ci_route(command):
-        return CI_LOG_REFUSAL
-
-    # Deny scripts/problems wrapper (local check frontend).
-    if re.search(r"\bscripts/problems\b", command):
-        return LOCAL_CHECK_REFUSAL
-
-    # Deny all other local check executions.
-    if is_local_check_execution(command):
-        return LOCAL_CHECK_REFUSAL
-
-    return ""
-
-
-# ---------------------------------------------------------------------------
-# Route handlers
-# ---------------------------------------------------------------------------
-
-
-def _route_bash(tool_input: dict) -> dict:
-    command = tool_input.get("command", "")
-
-    if any(re.fullmatch(p, command) for p in CI_COMMENT_ALLOW_PATTERNS):
-        return {"permissionDecision": "allow"}
-
-    if _is_bash_ci_route(command):
-        verdict = _get_ci_verdict()
-        if verdict:
-            return {"permissionDecision": "deny", "permissionDecisionReason": verdict}
-        return {"permissionDecision": "deny", "permissionDecisionReason": CI_LOG_REFUSAL}
-
-    if re.search(r"\bscripts/problems\b", command):
-        return {"permissionDecision": "deny", "permissionDecisionReason": LOCAL_CHECK_REFUSAL}
-
-    if is_local_check_execution(command):
-        return {"permissionDecision": "deny", "permissionDecisionReason": LOCAL_CHECK_REFUSAL}
-
-    return {"permissionDecision": "allow"}
-
-
 def _extract_pr_hint(tool_input: dict) -> int | None:
-    """Extract PR number from tool_input fields."""
     if "pullNumber" in tool_input:
-        return int(tool_input["pullNumber"])
+        try:
+            return int(tool_input["pullNumber"])
+        except (TypeError, ValueError):
+            return None
     url = tool_input.get("url", "")
-    if url:
+    if isinstance(url, str) and url:
         return ghc._pr_number_from_url(url)
     return None
 
 
 def _route_ci_tool(base_tool: str, tool_input: dict) -> dict:
-    """Route a known CI data tool through the verdict."""
     hint = _extract_pr_hint(tool_input)
     verdict = _get_ci_verdict(hint=hint)
     if verdict:
         return {"permissionDecision": "deny", "permissionDecisionReason": verdict}
-    # No credentials or verdict unavailable: deny with method/tool name.
     method = tool_input.get("method", base_tool)
     return {
         "permissionDecision": "deny",
-        "permissionDecisionReason": f"CI data access via '{method}' is blocked.",
+        "permissionDecisionReason": f"CI data access via '{method}' is blocked; use ./scripts/prfail --pr <PR_NUMBER>.",
+    }
+
+
+def _route_bash(tool_input: dict) -> dict:
+    command = tool_input.get("command", "")
+    if not isinstance(command, str):
+        return {"permissionDecision": "deny", "permissionDecisionReason": "GitHub-only boundary: invalid Bash command."}
+    if not COMMAND_SCHEMA_AVAILABLE:
+        return {
+            "permissionDecision": "deny",
+            "permissionDecisionReason": f"GitHub-only boundary: command policy unavailable ({COMMAND_SCHEMA_ERROR}); failing closed.",
+        }
+    if any(re.fullmatch(pattern, command) for pattern in CI_COMMENT_ALLOW_PATTERNS):
+        return {"permissionDecision": "allow"}
+    if is_exact_patch_apply_command(command):
+        ok, reason = _valid_patch_command(command)
+        return {"permissionDecision": "allow"} if ok else {
+            "permissionDecision": "deny", "permissionDecisionReason": reason
+        }
+    if _is_bash_ci_route(command):
+        return {"permissionDecision": "deny", "permissionDecisionReason": CI_LOG_REFUSAL}
+    if is_local_check_execution(command) or re.search(r"\bscripts/problems\b", command):
+        return {"permissionDecision": "deny", "permissionDecisionReason": LOCAL_CHECK_REFUSAL}
+    return {
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "GitHub-only boundary: Bash is denied; use contracted GitHub MCP operations or ./scripts/prfail --pr <PR_NUMBER>.",
     }
 
 
 def _route_pull_request_read(tool_input: dict) -> dict:
-    method = tool_input.get("method", "")
+    method = str(tool_input.get("method", ""))
     if method in _CI_TOOL_METHODS:
-        hint = _extract_pr_hint(tool_input)
-        verdict = _get_ci_verdict(hint=hint)
-        if verdict:
-            return {"permissionDecision": "deny", "permissionDecisionReason": verdict}
-        # No credentials.
-        return {
-            "permissionDecision": "deny",
-            "permissionDecisionReason": (
-                f"CI check access via method='{method}' is blocked; no CI credentials."
-            ),
-        }
+        return _route_ci_tool("pull_request_read", tool_input)
+    if method in {"get_comments", "get_reviews", "get_review_comments"}:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "Arbitrary PR-comment and review bodies are denied."}
+    if method in {"get_diff", "get_files", "get_commits"}:
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"Whole-PR report method '{method}' is denied."}
+    if method != "get":
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"Unverified pull-request read method '{method}' is denied."}
     return {"permissionDecision": "allow"}
 
 
 def _route_get_file_contents(tool_input: dict) -> dict:
-    # Check for CI URL in any field.
-    for val in tool_input.values():
-        if isinstance(val, str) and ghc._is_ci_url(val):
-            hint = ghc._pr_number_from_url(val)
+    for value in tool_input.values():
+        if isinstance(value, str) and ghc._is_ci_url(value):
+            hint = ghc._pr_number_from_url(value)
             verdict = _get_ci_verdict(hint=hint)
-            if verdict:
-                return {"permissionDecision": "deny", "permissionDecisionReason": verdict}
             return {
                 "permissionDecision": "deny",
-                "permissionDecisionReason": "CI URL detected in read request.",
+                "permissionDecisionReason": verdict or "CI URL detected in read request.",
             }
+        if isinstance(value, str) and _PR_COMMENT_RE.search(value):
+            return {"permissionDecision": "deny", "permissionDecisionReason": "Arbitrary PR-comment reads are denied."}
 
-    tb_keys = {k for k in tool_input if k.startswith("tb_")}
+    tb_keys = {key for key in tool_input if key.startswith("tb_")}
     if len(tb_keys) > 1:
-        return {
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "read must name its target exactly once",
-        }
+        return {"permissionDecision": "deny", "permissionDecisionReason": "read must name its target exactly once"}
     if not tb_keys:
-        return {
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "read must name its target (add tb_lines or tb_anchor)",
-        }
-
-    # Strip tb_ fields from the executed call.
-    updated = {k: v for k, v in tool_input.items() if not k.startswith("tb_")}
+        return {"permissionDecision": "deny", "permissionDecisionReason": "read must name its target (add tb_lines or tb_anchor)"}
+    if not tb_keys.issubset({"tb_lines", "tb_anchor"}):
+        return {"permissionDecision": "deny", "permissionDecisionReason": "unrecognized bounded-read target"}
+    target = {key: tool_input[key] for key in tb_keys}
+    path = tool_input.get("path", "")
+    branch = tool_input.get("ref") or tool_input.get("branch") or "main"
+    if not isinstance(path, str) or not path or Path(path).is_absolute() or ".." in Path(path).parts:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "read path must be repository-relative"}
+    # Persist the target before stripping private hook fields from the MCP call.
+    try:
+        target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets")
+        target_store.put(path, str(branch), target)
+    except Exception as exc:
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"bounded-read target could not be persisted: {exc}"}
+    updated = {key: value for key, value in tool_input.items() if not key.startswith("tb_")}
     return {"permissionDecision": "allow", "updatedInput": updated}
 
 
@@ -184,110 +283,200 @@ def _route_write(tool_input: dict) -> dict:
     content = tool_input.get("content", "")
     path = tool_input.get("path", "")
     branch = tool_input.get("branch", "")
+    if not isinstance(path, str) or not path or Path(path).is_absolute() or ".." in Path(path).parts:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "write path must be repository-relative"}
+    if not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"}:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "file writes require an explicitly named feature branch; main and master are denied"}
+    if _path_is_protected(path):
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"protected observation-boundary path cannot be changed: {path}"}
+    if not isinstance(content, str):
+        return {"permissionDecision": "deny", "permissionDecisionReason": "file content must be a string"}
 
-    # Reject sha on a file we have never fetched.
-    if tool_input.get("sha") and not content.startswith(ghc.DELTA_SENTINEL):
-        store_dir = ROOT / ".claude" / ".hook-state" / "gh_blobs"
-        store = ghc.BlobStore(store_dir)
-        if store.get(path, branch) is None:
-            return {
-                "permissionDecision": "deny",
-                "permissionDecisionReason": (
-                    f"sha was supplied for '{path}' but it was never fetched via "
-                    "get_file_contents — fetch it first."
-                ),
-            }
+    store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
+    blob = store.get(path, branch)
+    if tool_input.get("sha") and blob is None and not content.startswith(ghc.DELTA_SENTINEL):
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"sha was supplied for '{path}' but it was never fetched via get_file_contents — fetch it first."}
 
     if content.startswith(ghc.DELTA_SENTINEL):
-        store_dir = ROOT / ".claude" / ".hook-state" / "gh_blobs"
-        store = ghc.BlobStore(store_dir)
-        blob = store.get(path, branch)
         if blob is None:
-            return {
-                "permissionDecision": "deny",
-                "permissionDecisionReason": (
-                    f"delta patch requires a fetched body for '{path}' on '{branch}' — "
-                    "use get_file_contents first."
-                ),
-            }
+            return {"permissionDecision": "deny", "permissionDecisionReason": f"delta patch requires a fetched body for '{path}' on '{branch}' — use get_file_contents first."}
+        if tool_input.get("sha") and blob.get("sha") and tool_input["sha"] != blob["sha"]:
+            return {"permissionDecision": "deny", "permissionDecisionReason": "stale file SHA; fetch the file again before applying a delta"}
         result = ghc.apply_delta(blob["body"], content)
         if not result.ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": result.reason}
         ok, reason = ghc.write_within_budget(blob["body"], result.content)
         if not ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": reason}
-        updated = {**tool_input, "content": result.content, "sha": blob["sha"]}
-        return {"permissionDecision": "allow", "updatedInput": updated}
+        return {"permissionDecision": "allow", "updatedInput": {**tool_input, "content": result.content, "sha": blob["sha"]}}
 
-    # Non-delta write: check write budget against fetched body.
-    store_dir = ROOT / ".claude" / ".hook-state" / "gh_blobs"
-    store = ghc.BlobStore(store_dir)
-    blob = store.get(path, branch)
     if blob is not None:
+        if tool_input.get("sha") and blob.get("sha") and tool_input["sha"] != blob["sha"]:
+            return {"permissionDecision": "deny", "permissionDecisionReason": "stale file SHA; fetch the file again before writing"}
         ok, reason = ghc.write_within_budget(blob["body"], content)
         if not ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": reason}
-
     return {"permissionDecision": "allow"}
 
 
-# ---------------------------------------------------------------------------
-# Reliability boundary — tested by test_agent_reliability_boundary.py
-# ---------------------------------------------------------------------------
+def _route_search_code(tool_input: dict) -> dict:
+    query = tool_input.get("query", "")
+    if not isinstance(query, str) or not query.strip():
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"Search must explicitly identify {_repository_name()}."}
+    if re.search(r"\brepo:\s*[^ ]+", query, re.IGNORECASE):
+        return {"permissionDecision": "deny", "permissionDecisionReason": f"Search cannot smuggle a second repository; scope it to {_repository_name()}."}
+    if any(isinstance(value, str) and (_PR_COMMENT_RE.search(value) or ghc._is_ci_url(value)) for value in tool_input.values()):
+        return {"permissionDecision": "deny", "permissionDecisionReason": "CI data URLs and arbitrary PR-comment reads are denied."}
+    return {"permissionDecision": "allow"}
 
-PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
-    {
-        "src/agent_control/reliability.py",
-        "src/agent_control/completion.py",
-        "config/command_policy.json",
-        ".claude/hooks/pre_tool_use.py",
-        ".claude/hooks/_gh_contract.py",
+
+def _route_create_branch(tool_input: dict) -> dict:
+    branch = tool_input.get("branch") or tool_input.get("branch_name")
+    source = tool_input.get("from_branch") or tool_input.get("base_ref")
+    if not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"}:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "a non-empty feature branch name is required"}
+    if source != "main" or tool_input.get("sha"):
+        return {"permissionDecision": "deny", "permissionDecisionReason": "feature branches must be created from main; arbitrary refs and SHAs are denied"}
+    return {"permissionDecision": "allow"}
+
+
+def _route_create_pull_request(tool_input: dict) -> dict:
+    if (tool_input.get("base") or tool_input.get("base_branch")) != "main":
+        return {"permissionDecision": "deny", "permissionDecisionReason": "every pull request must target main"}
+    head = tool_input.get("head") or tool_input.get("head_branch")
+    if not isinstance(head, str) or not head.strip() or head in {"main", "master"}:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "pull requests require a feature-branch head"}
+    return {"permissionDecision": "allow"}
+
+
+def _repo_violation(tool_input: dict) -> str:
+    if not _repo_matches(tool_input):
+        return f"GitHub MCP requests must explicitly identify only {_repository_name()}."
+    return ""
+
+
+def _github_route_violation(event: dict) -> str:
+    tool_name = str(event.get("tool_name", ""))
+    tool_input = event.get("tool_input") or {}
+    if tool_name == "Bash":
+        decision = _route_bash(tool_input)
+        return str(decision.get("permissionDecisionReason", "")) if decision.get("permissionDecision") == "deny" else ""
+
+    lowered = tool_name.lower()
+    if not lowered.startswith("mcp__github__"):
+        return "GitHub-only boundary: native and non-GitHub MCP tools are denied; use the contracted GitHub MCP route."
+    base_tool = lowered.removeprefix("mcp__github__")
+    if base_tool in ghc.DENIED_TOOLS:
+        return ghc.DENIED_TOOLS[base_tool]
+    if base_tool not in ghc.CONTRACTS:
+        return f"Unverified GitHub MCP tool '{base_tool}' is denied."
+
+    if base_tool in _ALWAYS_CI_TOOLS:
+        return str(_route_ci_tool(base_tool, tool_input).get("permissionDecisionReason", "CI data access is denied."))
+    if base_tool in {"get_file_contents", "search_code", "pull_request_read", "create_or_update_file", "create_branch", "create_pull_request"}:
+        repo_problem = _repo_violation(tool_input)
+        if repo_problem:
+            return repo_problem
+    routes = {
+        "get_file_contents": _route_get_file_contents,
+        "search_code": _route_search_code,
+        "pull_request_read": _route_pull_request_read,
+        "create_or_update_file": _route_write,
+        "create_branch": _route_create_branch,
+        "create_pull_request": _route_create_pull_request,
     }
-)
+    route = routes.get(base_tool)
+    if route is None:
+        return f"GitHub MCP tool '{base_tool}' is contracted but not in the operational allowlist."
+    decision = route(tool_input)
+    if decision.get("permissionDecision") == "deny":
+        return str(decision.get("permissionDecisionReason", "GitHub MCP route denied."))
+    return ""
+
+
+def _read_boundary_violation(event: dict, policy: dict) -> str:
+    if event.get("tool_name") != "Read":
+        return ""
+    data = event.get("tool_input") or {}
+    limit = data.get("limit")
+    limits = policy.get("limits", {}) if isinstance(policy, dict) else {}
+    maximum = limits.get("max_source_lines", 80) if isinstance(limits, dict) else 80
+    maximum = min(maximum, 80) if isinstance(maximum, int) and not isinstance(maximum, bool) else 80
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        return f"Read must specify a positive line limit no greater than {maximum}."
+    if limit > maximum:
+        return f"Read limit {limit} exceeds the hard {maximum}-line observation boundary."
+    return ""
+
+
+def _protected_boundary_violation(event: dict) -> str:
+    name = str(event.get("tool_name", ""))
+    data = event.get("tool_input") or {}
+    candidates = [data.get("file_path"), data.get("path")]
+    if name == "Bash":
+        command = str(data.get("command", ""))
+        candidates.extend(re.findall(r"(?:>|>>|tee\s+)\s*([./A-Za-z0-9_-][A-Za-z0-9_./-]*)", command))
+        candidates.extend(re.findall(r"diff --git a/(\S+) b/", command))
+    for candidate in candidates:
+        if isinstance(candidate, str) and _path_is_protected(candidate):
+            return f"Protected observation-boundary path cannot be mutated: {candidate}"
+    return ""
+
+
+def _violations(event: dict, policy: dict) -> list[str]:
+    problems = []
+    read_problem = _read_boundary_violation(event, policy)
+    protected_problem = _protected_boundary_violation(event)
+    route_problem = _github_route_violation(event)
+    for problem in (read_problem, protected_problem, route_problem):
+        if problem:
+            problems.append(problem)
+    return problems
 
 
 def _enforcement(policy: dict) -> str:
-    """Return the enforcement mode from the policy dict.
-
-    The TB_COMMAND_POLICY environment variable cannot weaken enforcement;
-    only the repository-committed policy dict determines the mode.
-    """
+    """Only the repository policy determines enforcement; environment overrides cannot weaken it."""
     return str(policy.get("enforcement", "block"))
 
 
-# ---------------------------------------------------------------------------
-# main
-# ---------------------------------------------------------------------------
+def _decision(payload: dict) -> dict:
+    event = {"tool_name": payload.get("tool_name", ""), "tool_input": payload.get("tool_input") or {}}
+    policy = _observation_policy()
+    problems = _violations(event, policy)
+    if problems:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "; ".join(problems)}
+
+    name = str(event.get("tool_name", "")).lower()
+    base_tool = name.removeprefix("mcp__github__")
+    data = event.get("tool_input") or {}
+    routes = {
+        "get_file_contents": _route_get_file_contents,
+        "search_code": _route_search_code,
+        "pull_request_read": _route_pull_request_read,
+        "create_or_update_file": _route_write,
+        "create_branch": _route_create_branch,
+        "create_pull_request": _route_create_pull_request,
+    }
+    if event.get("tool_name") == "Bash":
+        return _route_bash(data)
+    route = routes.get(base_tool)
+    if route is None:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "GitHub-only boundary: tool is not operationally allowlisted."}
+    return route(data)
 
 
 def main() -> None:
-    payload = json.loads(sys.stdin.read())
-    tool_name = payload.get("tool_name", "")
-    tool_input = payload.get("tool_input", {})
-
-    # Strip mcp__github__ prefix for inventory lookup.
-    base_tool = tool_name.removeprefix("mcp__github__")
-
-    if base_tool in ghc.DENIED_TOOLS:
-        output: dict = {
+    try:
+        payload = json.loads(sys.stdin.read())
+        if not isinstance(payload, dict):
+            raise ValueError("hook payload must be a JSON object")
+        decision = _decision(payload)
+    except Exception as exc:
+        decision = {
             "permissionDecision": "deny",
-            "permissionDecisionReason": ghc.DENIED_TOOLS[base_tool],
+            "permissionDecisionReason": f"GitHub-only boundary failed closed: {type(exc).__name__}: {exc}",
         }
-    elif tool_name == "Bash":
-        output = _route_bash(tool_input)
-    elif base_tool == "create_or_update_file":
-        output = _route_write(tool_input)
-    elif base_tool == "pull_request_read":
-        output = _route_pull_request_read(tool_input)
-    elif base_tool in _ALWAYS_CI_TOOLS:
-        output = _route_ci_tool(base_tool, tool_input)
-    elif base_tool == "get_file_contents":
-        output = _route_get_file_contents(tool_input)
-    else:
-        output = {"permissionDecision": "allow"}
-
-    print(json.dumps({"hookSpecificOutput": output}))
-    raise SystemExit(0)
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}}))
 
 
 if __name__ == "__main__":
