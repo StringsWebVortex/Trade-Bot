@@ -16,13 +16,31 @@ def load_hook():
     return module
 
 
+def bounded_tool_input(monkeypatch, tmp_path, path: str, ref: str) -> dict:
+    pretool = load_pretool()
+    monkeypatch.setattr(pretool, "ROOT", tmp_path)
+    decision = pretool._route_github_tool(
+        "get_file_contents",
+        {
+            "owner": "StringsWebVortex",
+            "repo": "Trade-Bot",
+            "path": path,
+            "ref": ref,
+            "tb_lines": "1-100",
+        },
+        strict=True,
+    )
+    assert decision["permissionDecision"] == "allow"
+    return decision["updatedInput"]
+
+
 def test_github_file_read_persists_body_and_sha(monkeypatch, tmp_path):
     gate = load_hook()
     monkeypatch.setattr(gate, "ROOT", tmp_path)
     event = {
         "tool_name": "mcp__github__get_file_contents",
-        "tool_input": {"path": "src/example.py", "ref": "feature/evidence"},
-        "tool_response": {"content": "value = 42\n", "sha": "blob-sha-123"},
+        "tool_input": bounded_tool_input(monkeypatch, tmp_path, "src/example.py", "feature/evidence"),
+        "tool_response": {"content": "value = 42\n", "sha": "a" * 40},
     }
     gate.transform(event)
     store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
@@ -38,8 +56,8 @@ def test_json_file_body_is_not_mistaken_for_response_envelope(monkeypatch, tmp_p
     body = '{"enabled": true, "limit": 80}'
     event = {
         "tool_name": "mcp__github__get_file_contents",
-        "tool_input": {"path": "config/example.json", "ref": "main"},
-        "tool_response": {"content": body, "sha": "json-sha"},
+        "tool_input": bounded_tool_input(monkeypatch, tmp_path, "config/example.json", "main"),
+        "tool_response": {"content": body, "sha": "b" * 40},
     }
     gate.transform(event)
     stored = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs").get("config/example.json", "main")
@@ -51,10 +69,12 @@ def test_missing_sha_does_not_create_write_evidence(monkeypatch, tmp_path):
     monkeypatch.setattr(gate, "ROOT", tmp_path)
     event = {
         "tool_name": "mcp__github__get_file_contents",
-        "tool_input": {"path": "src/example.py", "ref": "feature/evidence"},
+        "tool_input": bounded_tool_input(monkeypatch, tmp_path, "src/example.py", "feature/evidence"),
         "tool_response": {"content": "value = 42\n"},
     }
-    gate.transform(event)
+    result = gate.transform(event)
+    assert "no blob SHA" in result["hookSpecificOutput"]["updatedToolOutput"]
+    assert "value = 42" not in result["hookSpecificOutput"]["updatedToolOutput"]
     store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
     assert store.get("src/example.py", "feature/evidence") is None
 
@@ -110,7 +130,7 @@ def test_pretool_target_is_handed_to_posttool_and_full_blob_is_retained(monkeypa
         {
             "tool_name": "mcp__github__get_file_contents",
             "tool_input": decision["updatedInput"],
-            "tool_response": {"content": "a\nb\nc\nd\n", "sha": "full-blob-sha"},
+            "tool_response": {"content": "a\nb\nc\nd\n", "sha": "c" * 40},
         }
     )
     block = result["hookSpecificOutput"]["updatedToolOutput"]
@@ -133,6 +153,8 @@ def test_github_read_without_handoff_withholds_full_file(monkeypatch, tmp_path):
         }
     )
     assert "bounded read target missing" in result["hookSpecificOutput"]["updatedToolOutput"]
+    store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
+    assert store.get("src/example.py", "main") is None
 
 
 def load_pretool():
@@ -162,7 +184,7 @@ def seed_fetched_blob(pretool, gate, tmp_path, branch: str = "feature/evidence")
         {
             "tool_name": "mcp__github__get_file_contents",
             "tool_input": decision["updatedInput"],
-            "tool_response": {"content": "value = 42\\n", "sha": "fetched-blob-sha"},
+            "tool_response": {"content": "value = 42\\n", "sha": "d" * 40},
         }
     )
 
@@ -189,7 +211,7 @@ def test_existing_file_write_requires_exact_fetched_sha(monkeypatch, tmp_path):
             "branch": "feature/evidence",
             "path": "src/example.py",
             "content": "value = 44\\n",
-            "sha": "stale-or-unrelated-sha",
+            "sha": "e" * 40,
         }
     )
     assert invalid["permissionDecision"] == "deny"

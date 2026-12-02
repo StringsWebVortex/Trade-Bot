@@ -158,7 +158,7 @@ def seeded_blob():
     store = ghc.BlobStore(PROJECT_DIR / ".claude" / ".hook-state" / "gh_blobs")
     path = "tests/_contract_fixture.py"
     body = "def value():\n    return 1\n" + "".join(f"# pad {i}\n" for i in range(40))
-    store.put(path, "contract/fixture", body, sha="fixturesha")
+    store.put(path, "contract/fixture", body, sha="a" * 40)
     yield path, body
     target = store._key(path, "contract/fixture")
     if target.exists():
@@ -185,7 +185,7 @@ class TestWriteRouteEndToEnd:
         updated = decision["updatedInput"]
         # The agent sent four lines; GitHub receives the whole file.
         assert updated["content"] == body.replace("return 1", "return 2")
-        assert updated["sha"] == "fixturesha"
+        assert updated["sha"] == "a" * 40
 
     def test_delta_without_a_fetched_body_is_refused(self) -> None:
         decision = decide(
@@ -209,7 +209,7 @@ class TestWriteRouteEndToEnd:
                 **REPO,
                 "path": path,
                 "branch": "contract/fixture",
-                "sha": "fixturesha",
+                "sha": "a" * 40,
                 "message": "rewrite",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
@@ -580,3 +580,9 @@ def test_default_https_port_is_allowed_for_github_file_url() -> None:
         },
     )
     assert decision["permissionDecision"] == "allow"
+
+
+def test_blob_store_rejects_non_hex_sha(tmp_path) -> None:
+    store = ghc.BlobStore(tmp_path / "blob-store")
+    with pytest.raises(ValueError, match="40 hexadecimal"):
+        store.put("src/example.py", "feature/fixture", "content", sha="not-a-github-sha")

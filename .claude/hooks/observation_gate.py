@@ -229,15 +229,6 @@ def _store_fetched_github_file(event: dict[str, Any]) -> str | None:
     branch = str(tool_input.get("ref") or tool_input.get("branch") or "")
     if not path or Path(path).is_absolute() or ".." in Path(path).parts or not branch:
         return "[read path/ref invalid; raw file output withheld]"
-    body, sha = _response_file_payload(response)
-    if body is None:
-        return "[read body could not be verified; raw file output withheld]"
-    if sha:
-        try:
-            store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
-            store.put(path, branch, body, sha=sha)
-        except Exception:
-            return "[fetched-file evidence could not be stored; raw file output withheld]"
     try:
         target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "read_targets")
         target = target_store.pop(path, branch)
@@ -245,9 +236,19 @@ def _store_fetched_github_file(event: dict[str, Any]) -> str | None:
         return "[read-target handoff could not be verified; raw file output withheld]"
     if not isinstance(target, dict) or len(target) != 1:
         return "[bounded read target missing; raw file output withheld]"
+    body, sha = _response_file_payload(response)
+    if body is None:
+        return "[read body could not be verified; raw file output withheld]"
+    if not sha:
+        return "[fetched-file response has no blob SHA; raw file output withheld]"
     block, problem = ghc.slice_to_target(body, target)
     if problem:
         return f"[bounded read refused: {problem}; raw file output withheld]"
+    try:
+        store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
+        store.put(path, branch, body, sha=sha)
+    except Exception:
+        return "[fetched-file evidence could not be stored; raw file output withheld]"
     return _bounded(
         block,
         max_lines=_MAX_SOURCE_LINES,

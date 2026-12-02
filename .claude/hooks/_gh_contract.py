@@ -117,6 +117,8 @@ class BlobStore:
         return self._dir / digest
 
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+            raise ValueError("GitHub blob SHA must contain exactly 40 hexadecimal characters")
         self._key(path, branch).write_text(json.dumps({"body": body, "sha": sha}))
 
     def get(self, path: str, branch: str) -> dict | None:
