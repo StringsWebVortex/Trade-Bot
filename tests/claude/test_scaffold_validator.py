@@ -442,7 +442,7 @@ def test_missing_universal_pretool_registration_is_rejected(tmp_path: Path) -> N
 def test_unresolved_server_tool_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     contract = (tmp_path / ".claude/hooks/_gh_contract.py").read_text()
-    contract = contract.replace('"delete_file",\n    }', '"delete_file",\n        "new_server_tool",\n    }')
+    contract = contract.replace('"delete_file",\n})', '"delete_file",\n    "new_server_tool",\n})')
     write(tmp_path, ".claude/hooks/_gh_contract.py", contract)
     assert any("lack an allow/deny decision" in item for item in ScaffoldValidator(tmp_path).validate())
 
