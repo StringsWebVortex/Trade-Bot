@@ -37,7 +37,7 @@ Use only ./scripts/prfail --pr <PR_NUMBER> for the bounded CI summary. Do not cl
 
 ## Human local development
 
-The repository retains scripts/check.sh, scripts/audit.sh, .claude/hooks/post_edit_check.sh, and tools/kb_sync.py as local developer conveniences. The post-edit helper refreshes the ignored .kb/ cache. These are not agent execution routes and do not override the GitHub-only policy in config/command_policy.json.
+The repository retains scripts/check.sh, scripts/audit.sh, .claude/hooks/post_edit_check.sh, tools/kb_sync.py, and scripts/agent_control.py as local developer conveniences. The post-edit helper refreshes the ignored .kb/ cache. The agent-control task store requires a real local Git worktree and is not an execution route for GitHub-MCP-only agents. These tools do not override the GitHub-only policy in config/command_policy.json.
 
 ## Quality and policy changes
 
