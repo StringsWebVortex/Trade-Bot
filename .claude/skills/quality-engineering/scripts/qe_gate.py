@@ -12,8 +12,8 @@ try:
 except ImportError:  # the project declares jsonschema; absence is a broken gate runtime
     jsonschema = None
 
-import qe_registry_refs as refs
 import qe_evidence
+import qe_registry_refs as refs
 
 _REPO = Path(__file__).resolve().parents[4]
 _SKILL = Path(__file__).resolve().parents[1]
