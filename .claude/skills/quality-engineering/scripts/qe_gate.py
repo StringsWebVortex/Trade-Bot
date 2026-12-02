@@ -227,15 +227,21 @@ def gate_change_plans(config: dict) -> GateResult:
 
     base_ref = os.environ.get("GITHUB_BASE_REF", "").strip()
     if base_ref:
-        diff = subprocess.run(
-            ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
-            cwd=_REPO,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        if diff.returncode != 0:
+        try:
+            diff = subprocess.run(
+                ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
+                cwd=_REPO,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            findings.append(f"cannot determine PR change scope for plan coverage: {exc}")
+            diff = None
+        if diff is None:
+            pass
+        elif diff.returncode != 0:
             findings.append(f"cannot determine PR change scope for plan coverage: {diff.stderr.strip()}")
         else:
             changed = {line.strip() for line in diff.stdout.splitlines() if line.strip()}
@@ -320,7 +326,14 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"[skip] non-blocking gate {gate_id!r} has no runner")
             return 0
-        result = fn(config)
+        try:
+            result = fn(config)
+        except Exception as exc:
+            result = GateResult(
+                passed=False,
+                blocking=bool(gate_def.get("blocking", False)),
+                findings=[f"gate runner raised {type(exc).__name__}: {exc}"],
+            )
         if not result.passed:
             for finding in result.findings:
                 print(f"  {finding}")
@@ -343,7 +356,15 @@ def main(argv: list[str] | None = None) -> int:
                 "findings": [] if not blocking else [f"blocking gate {gid!r} has no runner"],
             })
             continue
-        gr = fn(config)
+        try:
+            gr = fn(config)
+        except Exception as exc:
+            gr = GateResult(
+                passed=False,
+                blocking=blocking,
+                findings=[f"gate runner raised {type(exc).__name__}: {exc}"],
+                detail="gate runner failed",
+            )
         results.append({
             "id": gid,
             "blocking": blocking,
