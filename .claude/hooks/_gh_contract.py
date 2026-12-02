@@ -190,9 +190,7 @@ def _pr_number_from_url(url: str) -> int | None:
 # Tools allowed with specific routing contracts.
 CONTRACTS: dict[str, str] = {
     "create_or_update_file": "write-budget + delta-patch route",
-    "get_file_contents": "read with target narrowing; CI URLs are denied",
-    "search_code": "repository-scoped code search",
-    "create_pull_request": "pull request creation restricted to main",
+    "get_file_contents": "read with target narrowing; CI URLs return verdict",
     "pull_request_read": "CI check-status methods return verdict",
     "get_workflow_run_logs": "CI log — verdict only",
     "list_workflow_run_artifacts": "CI artifact listing — verdict only",
@@ -238,7 +236,7 @@ CONTRACTS: dict[str, str] = {
 
 # Tools explicitly denied. All values must be non-empty reason strings.
 DENIED_TOOLS: dict[str, str] = {
-    "push_files": "Blind multi-file overwrite bypasses the write-budget and delta-patch contract.",
+    "push_files": "Direct multi-file push bypasses the write-budget and delta-patch contract.",
     "delete_file": "File deletion requires a governance review outside this session.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
     "create_repository": "Repository creation requires explicit owner approval.",
