@@ -57,18 +57,15 @@ def registry_entries_at_ref(repo: str, ref: str) -> list[dict]:
         raise GitUnavailable(f"quality registry at {ref} has no entries array")
 
     entries = list(base["entries"])
-    try:
-        overlay_paths = _git(
-            repo,
-            "ls-tree",
-            "-r",
-            "--name-only",
-            ref,
-            "--",
-            "config/quality_registry.d",
-        ).splitlines()
-    except GitUnavailable:
-        return entries
+    overlay_paths = _git(
+        repo,
+        "ls-tree",
+        "-r",
+        "--name-only",
+        ref,
+        "--",
+        "config/quality_registry.d",
+    ).splitlines()
 
     for raw_path in sorted(path.strip() for path in overlay_paths if path.strip().endswith(".json")):
         path = PurePosixPath(raw_path)
