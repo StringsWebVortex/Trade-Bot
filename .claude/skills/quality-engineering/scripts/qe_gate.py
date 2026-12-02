@@ -222,7 +222,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         fn = _GATE_REGISTRY.get(gate_id)
         if fn is None:
-            print(f"[skip] no runner for {gate_id!r}")
+            if gate_def.get("blocking", False):
+                print(f"[error] blocking gate {gate_id!r} has no registered runner", file=sys.stderr)
+                return 1
+            print(f"[skip] non-blocking gate {gate_id!r} has no runner")
             return 0
         result = fn(config)
         if not result.passed:
