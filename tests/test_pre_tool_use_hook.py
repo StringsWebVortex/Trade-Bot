@@ -341,6 +341,28 @@ class TestBranchAndBoundaryWrites:
                 contains="unverified",
             )
 
+    def test_local_git_commands_call_the_agent_control_guard_before_denial(self, monkeypatch) -> None:
+        from agent_control import hooks as agent_hooks
+
+        observed = {}
+        def guard(event):
+            observed.update(event)
+            return "active task does not authorize this Git operation"
+
+        monkeypatch.setattr(agent_hooks, "git_guard", guard)
+        decision = decide("Bash", {"command": "git status --short"})
+        assert decision["permissionDecision"] == "deny"
+        assert "active task does not authorize" in decision["permissionDecisionReason"]
+        assert observed["cwd"] == str(pre_tool_use.ROOT)
+
+    def test_local_git_commands_remain_denied_even_when_task_guard_allows(self, monkeypatch) -> None:
+        from agent_control import hooks as agent_hooks
+
+        monkeypatch.setattr(agent_hooks, "git_guard", lambda _event: None)
+        decision = decide("Bash", {"command": "git status --short"})
+        assert decision["permissionDecision"] == "deny"
+        assert "GitHub-only boundary" in decision["permissionDecisionReason"]
+
     def test_feature_branch_write_is_allowed(self) -> None:
         decision = decide(
             "mcp__github__create_or_update_file",
