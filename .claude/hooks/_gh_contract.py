@@ -174,10 +174,8 @@ class ReadTargetStore:
     def __init__(self, directory: Path) -> None:
         self._dir = directory
         self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
+        with suppress(OSError):
             self._dir.chmod(0o700)
-        except OSError:
-            pass
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
