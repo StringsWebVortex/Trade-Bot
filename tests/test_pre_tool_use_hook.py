@@ -312,7 +312,7 @@ class TestCIBoundary:
 
 
 class TestBranchAndBoundaryWrites:
-    @pytest.mark.parametrize("base", ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening"])
+    @pytest.mark.parametrize("base", ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair"])
     def test_feature_branch_can_be_created_from_an_approved_base(self, base: str) -> None:
         decision = decide(
             "mcp__github__create_branch",
