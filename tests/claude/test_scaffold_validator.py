@@ -442,7 +442,9 @@ def test_missing_universal_pretool_registration_is_rejected(tmp_path: Path) -> N
 def test_unresolved_server_tool_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     contract = (tmp_path / ".claude/hooks/_gh_contract.py").read_text()
-    contract = contract.replace('"delete_file",\n    }', '"delete_file",\n        "new_server_tool",\n    }')
+    marker = 'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n'
+    assert marker in contract
+    contract = contract.replace(marker, marker + '        "new_server_tool",\n', 1)
     write(tmp_path, ".claude/hooks/_gh_contract.py", contract)
     assert any("lack an allow/deny decision" in item for item in ScaffoldValidator(tmp_path).validate())
 
@@ -524,7 +526,7 @@ def test_wrong_repository_scope_is_rejected(tmp_path: Path) -> None:
     config = json.loads(path.read_text())
     config["github_only_route"]["repository"] = "zulqarnain106612-cpu/Trade-Bot"
     write(tmp_path, "config/observation_boundary.json", json.dumps(config))
-    assert any("repository" in item and "Trade-Bot" in item for item in ScaffoldValidator(tmp_path).validate())
+    assert any("repository" in item and "StringsWebVortex/Trade-Bot" in item for item in ScaffoldValidator(tmp_path).validate())
 
 
 def test_unapproved_branch_base_is_rejected(tmp_path: Path) -> None:
@@ -612,3 +614,13 @@ def test_validator_deduplicates_and_sorts_errors(tmp_path: Path) -> None:
     (tmp_path / ".claude/agents/reviewer.md").write_text("not frontmatter", encoding="utf-8")
     errors = ScaffoldValidator(tmp_path).validate()
     assert errors == sorted(set(errors))
+
+
+def test_hook_command_with_unterminated_shell_quote_is_rejected(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    settings = json.loads((tmp_path / ".claude/settings.json").read_text())
+    settings["hooks"]["PreCompact"][0]["hooks"][0]["command"] = (
+        'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/precompact_checkpoint.py'
+    )
+    write(tmp_path, ".claude/settings.json", json.dumps(settings))
+    assert any("invalid shell quoting" in item for item in ScaffoldValidator(tmp_path).validate())

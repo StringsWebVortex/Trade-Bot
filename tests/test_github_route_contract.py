@@ -209,6 +209,7 @@ class TestWriteRouteEndToEnd:
                 **REPO,
                 "path": path,
                 "branch": "contract/fixture",
+                "sha": "fixturesha",
                 "message": "rewrite",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
@@ -477,3 +478,46 @@ def test_update_pull_request_cannot_close_pr() -> None:
     )
     assert decision["permissionDecision"] == "deny"
     assert "cannot close" in decision["permissionDecisionReason"]
+
+
+def test_api_github_url_parses_owner_and_repository_segments() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "allow"
+
+
+def test_api_github_url_rejects_a_different_repository() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com/repos/another-owner/another-repo/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_anchor_read_returns_the_window_around_a_late_anchor() -> None:
+    body = "\n".join(f"line-{i}" for i in range(500))
+    block, problem = ghc.slice_to_target(body, {"tb_anchor": "line-250"})
+    assert not problem
+    assert len(block.splitlines()) == ghc.HARD_MAX_TARGET_LINES
+    assert "251| line-250" in block
+    assert "1| line-0" not in block
+
+
+def test_anchor_read_rejects_an_absent_anchor() -> None:
+    block, problem = ghc.slice_to_target("alpha\nbeta\n", {"tb_anchor": "missing"})
+    assert block == ""
+    assert "not present" in problem
