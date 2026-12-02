@@ -1,6 +1,6 @@
 ---
 name: quality-engineering
-description: Use for changes to source behavior, requirements, regression evidence, quality registry entries, and scaffold policy.
+description: Use for changes to src/ behavior, workflows, requirements, regression evidence, quality registry entries, and scaffold policy.
 ---
 
 # Quality Engineering
