@@ -240,8 +240,9 @@ def gate_change_plans(config: dict) -> GateResult:
                 path for path in changed
                 if path in material_files or path.startswith(material_prefixes)
             }
+            existing_plans = {str(path.relative_to(_REPO)) for path in plans}
             changed_plans = {
-                path for path in changed
+                path for path in changed & existing_plans
                 if path.startswith("docs/quality/change-plans/") and path.endswith(".json")
             }
             if material and not changed_plans:
