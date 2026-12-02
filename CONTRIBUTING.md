@@ -1,37 +1,47 @@
-# Contributing
+# Contributing to Trade-Bot
 
-## Mandatory workflow
+## Branch and review policy
 
-### 1. Run the free audit first
-Before touching any module, run the full audit so you have a baseline:
+- Work on a feature branch created from main.
+- Open pull requests against main.
+- Do not push directly to main, auto-merge, or merge a pull request.
+- Keep changes scoped and preserve unrelated behavior.
+- Changes to protected control-plane paths require the designated CODEOWNERS review.
 
-```bash
-bash scripts/audit.sh
-```
+## Agent-assisted workflow
 
-Output lands in `audit/*.txt` (git-ignored). Give those files to the auditor agent along with the specific module you plan to change.
+Claude agents are restricted to repository-scoped GitHub MCP operations:
 
-### 2. Use agents in order
+1. context-gatherer or explorer maps the relevant code and dependencies.
+2. auditor/reviewer performs read-only correctness, security, and integration review.
+3. async-security-reviewer performs a focused async/security review when relevant.
+4. editor/fixer applies approved changes through GitHub MCP on the feature branch.
+5. test-runner checks the authoritative GitHub Actions result with ./scripts/prfail --pr <PR_NUMBER>.
+6. debugger repairs reported CI failures without weakening tests or policies.
 
-| Agent | Model | When |
-|---|---|---|
-| `explorer` | Haiku | Map a feature or flow; locate files before any change |
-| `auditor` | Sonnet | Review the diff or one module; produces a findings table |
-| `fixer` | Sonnet | Apply only the approved findings from the auditor |
-| `async-security-reviewer` | Sonnet | Auth routes, DB access, background tasks, API boundary |
+Agents must use bounded source reads (tb_lines or tb_anchor), repository-scoped search, and GitHub MCP file writes. Native file tools, arbitrary shell, local test execution, raw CI-log APIs, PR-comment reads, deletes, multi-file pushes, and merges are denied.
 
-Invoke via Claude Code: `/agents` lists them. Run `explorer` before you start, `auditor` before you finish, `fixer` for the patch, and `async-security-reviewer` on any route that touches auth or the DB.
+## Verification
 
-### 3. The PostToolUse hook runs automatically
-Every `Edit`, `Write`, or `MultiEdit` call triggers `.claude/hooks/post_edit_check.sh`, which lints the saved file with `ruff` (Python) or `eslint` (JS/TS). It is silent on success and returns a short error on failure. Never skip or disable it.
+GitHub Actions is authoritative. Required checks include:
 
-### 4. All changes go through a PR; CI must pass before merge
-- No direct commits to `main`.
-- Open a pull request for every change, however small.
-- The CI workflow (`.github/workflows/ci.yml`) runs ruff, mypy, pytest, bandit (backend) and eslint + build (frontend) on every PR. All jobs must be green before merging.
+- Backend lint and scaffold/policy validation
+- Python test shards and aggregate coverage strictly above 99 percent
+- Frontend build and tests
+- Quality-engineering evidence gate
+- Architecture and LAW12 validation
+- Pyre type analysis
+- Security, dependency, container, and workflow-lint checks
 
-### 5. Install the required tools once
-```bash
-pip install ruff mypy pytest pytest-asyncio bandit vulture
-(cd frontend && npm ci)
-```
+Use only ./scripts/prfail --pr <PR_NUMBER> for the bounded CI summary. Do not claim completion while any required check is pending, failed, stale, or unavailable.
+
+## Human local development
+
+The repository retains scripts/check.sh and scripts/audit.sh as local developer conveniences. They are not agent execution routes and do not override the GitHub-only policy in config/command_policy.json.
+
+## Quality and policy changes
+
+- Follow the quality-engineering skill and schemas.
+- Preserve requirement IDs, evidence history, and traceability.
+- Do not weaken tests, hooks, permissions, workflow gates, coverage floors, or architecture baselines to obtain a green run.
+- Keep the generated codebase index and documentation aligned with the reviewed branch.
