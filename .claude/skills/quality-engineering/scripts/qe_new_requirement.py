@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -16,6 +17,8 @@ import qe_registry_refs as refs
 _REPO = Path(__file__).resolve().parents[4]
 REGISTRY_PATH = _REPO / "config" / "quality_registry.json"
 OVERLAY_DIR = REGISTRY_PATH.with_suffix(".d")
+
+ID_RE = re.compile(r"^(?:INV-[0-9]{3}|REG-[0-9]{4,}|SEC-[0-9]{4,}|[A-Z]{3,5}-[0-9]{3})$")
 
 # Valid test types (must match config/quality_registry.json test_types keys).
 _VALID_TEST_TYPES = frozenset(
