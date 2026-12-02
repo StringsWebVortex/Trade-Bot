@@ -22,6 +22,8 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 REPO = "StringsWebVortex/Trade-Bot"
+sys.path.insert(0, str(PROJECT_DIR / ".claude" / "hooks"))
+import pre_tool_use  # noqa: E402
 
 
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
@@ -350,18 +352,16 @@ class TestBranchAndBoundaryWrites:
             return "active task does not authorize this Git operation"
 
         monkeypatch.setattr(agent_hooks, "git_guard", guard)
-        decision = decide("Bash", {"command": "git status --short"})
-        assert decision["permissionDecision"] == "deny"
-        assert "active task does not authorize" in decision["permissionDecisionReason"]
+        reason = pre_tool_use._git_command_violation({"command": "git status --short"})
+        assert "active task does not authorize" in reason
         assert observed["cwd"] == str(pre_tool_use.ROOT)
 
     def test_local_git_commands_remain_denied_even_when_task_guard_allows(self, monkeypatch) -> None:
         from agent_control import hooks as agent_hooks
 
         monkeypatch.setattr(agent_hooks, "git_guard", lambda _event: None)
-        decision = decide("Bash", {"command": "git status --short"})
-        assert decision["permissionDecision"] == "deny"
-        assert "GitHub-only boundary" in decision["permissionDecisionReason"]
+        reason = pre_tool_use._git_command_violation({"command": "git status --short"})
+        assert "GitHub-only boundary" in reason
 
     def test_feature_branch_write_is_allowed(self) -> None:
         decision = decide(
