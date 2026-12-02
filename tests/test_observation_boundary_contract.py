@@ -39,6 +39,10 @@ def test_settings_route_every_success_and_failure_through_universal_hooks():
         for e in settings["hooks"]["PostToolUse"]
     )
     assert any(
+        e.get("matcher") == "*" and any("quality_gate.py" in h["command"] for h in e["hooks"])
+        for e in settings["hooks"]["PostToolUse"]
+    )
+    assert any(
         e.get("matcher") == "*"
         and any("observation_failure.py" in h["command"] for h in e["hooks"])
         for e in settings["hooks"]["PostToolUseFailure"]
@@ -229,6 +233,7 @@ def test_route_gate_allows_only_scoped_github_operations():
                     "repo": "Trade-Bot",
                     "path": "CLAUDE.md",
                     "ref": "main",
+                    "tb_lines": "1-80",
                 },
             }
         )
@@ -299,3 +304,10 @@ def test_config_carries_single_universal_policy():
     assert config["github_only_route"]["enabled"] is True
     assert config["github_only_route"]["unknown_tool_policy"] == "deny"
     assert config["github_only_route"]["repository"] == "StringsWebVortex/Trade-Bot"
+    assert set(config["allowed_branch_bases"]) == {
+        "main", "claude/project-thread-96rsrm",
+        "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair",
+    }
+    assert set(config["allowed_pull_request_bases"]) == {
+        "main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening",
+    }
