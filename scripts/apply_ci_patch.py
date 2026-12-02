@@ -31,7 +31,13 @@ PROTECTED_PATCH_PATHS = frozenset(
         "pyproject.toml",
         ".gitignore",
         "Dockerfile",
-        ".githooks/reference-transaction",\n        ".claude/hooks/pre_tool_use.py",\n        ".claude/hooks/quality_gate.py",\n        ".claude/settings.json",
+        ".githooks/reference-transaction",
+        ".claude/hooks/pre_tool_use.py",
+        ".claude/hooks/quality_gate.py",
+        ".claude/settings.json",
+        ".claude/hooks/_gh_contract.py",
+        ".claude/hooks/observation_gate.py",
+        ".claude/hooks/observation_failure.py",
         "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
         "scripts/claude/validate_scaffold.py",
         "tests/claude/test_scaffold_validator.py",
@@ -69,11 +75,6 @@ PROTECTED_PATCH_PATHS = frozenset(
         "CLAUDE.md",
         "AGENTS.md",
     }
-)
-PROTECTED_PATCH_PREFIXES = (
-    ".claude/", ".github/workflows/", "src/agent_control/", ".githooks/",
-    "scripts/claude/", "docs/claude-scaffold/", "tests/claude/", "tests/agent_control/",
-    "config/quality_registry.d/",
 )
 
 
