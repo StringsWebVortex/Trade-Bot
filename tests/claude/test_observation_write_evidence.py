@@ -46,7 +46,7 @@ def test_github_file_read_persists_body_and_sha(monkeypatch, tmp_path):
     store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
     assert store.get("src/example.py", "feature/evidence") == {
         "body": "value = 42\n",
-        "sha": "blob-sha-123",
+        "sha": "a" * 40,
     }
 
 
@@ -61,7 +61,7 @@ def test_json_file_body_is_not_mistaken_for_response_envelope(monkeypatch, tmp_p
     }
     gate.transform(event)
     stored = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs").get("config/example.json", "main")
-    assert stored == {"body": body, "sha": "json-sha"}
+    assert stored == {"body": body, "sha": "b" * 40}
 
 
 def test_missing_sha_does_not_create_write_evidence(monkeypatch, tmp_path):
@@ -138,7 +138,7 @@ def test_pretool_target_is_handed_to_posttool_and_full_blob_is_retained(monkeypa
     store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
     assert store.get("src/example.py", "feature/target") == {
         "body": "a\nb\nc\nd\n",
-        "sha": "full-blob-sha",
+        "sha": "c" * 40,
     }
 
 
@@ -201,7 +201,7 @@ def test_existing_file_write_requires_exact_fetched_sha(monkeypatch, tmp_path):
             "branch": "feature/evidence",
             "path": "src/example.py",
             "content": "value = 43\\n",
-            "sha": "fetched-blob-sha",
+            "sha": "d" * 40,
         }
     )
     assert valid["permissionDecision"] == "allow"
@@ -230,7 +230,7 @@ def test_existing_file_write_rejects_sha_from_another_branch(monkeypatch, tmp_pa
             "branch": "feature/write",
             "path": "src/example.py",
             "content": "value = 43\\n",
-            "sha": "fetched-blob-sha",
+            "sha": "d" * 40,
         }
     )
     assert decision["permissionDecision"] == "deny"
@@ -250,3 +250,18 @@ def test_new_file_creation_without_sha_is_allowed(monkeypatch, tmp_path):
         }
     )
     assert decision["permissionDecision"] == "allow"
+
+
+def test_non_hex_blob_sha_is_withheld(monkeypatch, tmp_path):
+    gate = load_hook()
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    event = {
+        "tool_name": "mcp__github__get_file_contents",
+        "tool_input": bounded_tool_input(monkeypatch, tmp_path, "src/example.py", "feature/evidence"),
+        "tool_response": {"content": "value = 42\n", "sha": "not-a-github-sha"},
+    }
+    result = gate.transform(event)
+    assert "could not be stored" in result["hookSpecificOutput"]["updatedToolOutput"]
+    assert "value = 42" not in result["hookSpecificOutput"]["updatedToolOutput"]
+    store = gate.ghc.BlobStore(tmp_path / ".claude/.hook-state/gh_blobs")
+    assert store.get("src/example.py", "feature/evidence") is None
