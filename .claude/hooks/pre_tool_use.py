@@ -54,7 +54,7 @@ _CI_TOOL_RE = re.compile(
     r"get_commit_combined_status|fetch_workflow|list_workflow|get_job_logs)",
     re.IGNORECASE,
 )
-_REPO_EXPECTED = "zulqarnain106612-cpu/Trade-Bot"
+_REPO_EXPECTED = "StringsWebVortex/Trade-Bot"
 
 
 def _load_json(path: Path) -> dict[str, Any]:
