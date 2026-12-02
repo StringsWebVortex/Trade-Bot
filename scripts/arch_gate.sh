@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Crypto Architect governance gate.
+# Architecture governance gate.
 #
-# Single entry point for the architectural-law validator shipped with the
-# `crypto-architect` skill, so CI, pre-commit and humans all run the same
+# Single entry point for the architectural-law standalone architecture validator, so CI, pre-commit and humans all run the same
 # command with the same baseline. Findings recorded in the baseline are
 # accepted debt; the gate fails only on newly introduced violations.
 #
@@ -20,7 +19,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-VALIDATOR=".claude/skills/crypto-architect/scripts/validate_arch.py"
+VALIDATOR="scripts/architecture/validate_arch.py"
 BASELINE="config/arch_baseline.json"
 SCAN_DIR="${ARCH_SCAN_DIR:-src}"
 FAIL_ON="${ARCH_FAIL_ON:-HIGH}"
@@ -28,7 +27,7 @@ MIN_SEVERITY="${ARCH_MIN_SEVERITY:-MEDIUM}"
 COMPONENT="${ARCH_COMPONENT:-trade-bot}"
 
 if [[ ! -f "$VALIDATOR" ]]; then
-  echo "ERROR: validator missing at $VALIDATOR (crypto-architect skill not installed)" >&2
+  echo "ERROR: architecture validator missing at $VALIDATOR" >&2
   exit 2
 fi
 
