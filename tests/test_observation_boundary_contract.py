@@ -85,6 +85,7 @@ def test_diagnostics_control_plane_paths_are_protected_in_config_and_hook():
     for path in (
         ".github/workflows",
         ".github/CODEOWNERS",
+        "CODEOWNERS",
         "common/command_schema.py",
         "common/shell_exec.py",
         "scripts/ci_diagnostics.py",
