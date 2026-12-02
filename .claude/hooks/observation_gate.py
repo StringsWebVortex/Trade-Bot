@@ -45,9 +45,16 @@ def tool_name(event: dict) -> str:
 
 
 def _git_diff_for_path(path: str) -> str:
+    root = Path(__file__).resolve().parents[2]
+    target = Path(path)
+    if target.is_absolute():
+        try:
+            target = target.resolve().relative_to(root)
+        except ValueError:
+            raise ValueError("source path is outside the repository") from None
     result = subprocess.run(
-        ["git", "diff", "--no-ext-diff", "--", path],
-        cwd=Path(__file__).resolve().parents[2],
+        ["git", "diff", "--no-ext-diff", "--", target.as_posix()],
+        cwd=root,
         capture_output=True,
         text=True,
         check=False,
