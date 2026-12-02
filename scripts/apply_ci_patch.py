@@ -68,12 +68,22 @@ PROTECTED_PATCH_PATHS = frozenset(
         "docs/quality/REQUIREMENTS_TRACEABILITY.md",
         "CLAUDE.md",
         "AGENTS.md",
+        ".claude/",
+        ".github/workflows/",
+        "src/agent_control/",
+        ".githooks/",
+        "scripts/claude/",
+        "docs/claude-scaffold/",
+        "tests/claude/",
+        "tests/agent_control/",
+        "config/quality_registry.d/",
+        ".claude/hooks/pre_tool_use.py",
+        ".claude/hooks/quality_gate.py",
+        ".claude/settings.json",
+        ".claude/hooks/_gh_contract.py",
+        ".claude/hooks/observation_gate.py",
+        ".claude/hooks/observation_failure.py",
     }
-)
-PROTECTED_PATCH_PREFIXES = (
-    ".claude/", ".github/workflows/", "src/agent_control/", ".githooks/",
-    "scripts/claude/", "docs/claude-scaffold/", "tests/claude/", "tests/agent_control/",
-    "config/quality_registry.d/",
 )
 
 
