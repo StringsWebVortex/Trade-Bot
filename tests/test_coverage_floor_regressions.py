@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import tomllib
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -188,3 +190,14 @@ def test_git_invocation_handles_find_exec_plus_and_ok_forms():
 
 def test_git_invocation_does_not_treat_shell_arithmetic_as_substitution():
     assert guarded_operations("echo $((1 + 2)) && git status") == []
+
+
+def test_repository_aggregate_coverage_floor_is_strictly_above_99() -> None:
+    root = Path(__file__).resolve().parents[1]
+    config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    report_floor = config["tool"]["coverage"]["report"]["fail_under"]
+    addopts = config["tool"]["pytest"]["ini_options"]["addopts"]
+    match = __import__("re").search(r"--cov-fail-under=([0-9.]+)", addopts)
+    assert report_floor > 99
+    assert match is not None
+    assert float(match.group(1)) > 99

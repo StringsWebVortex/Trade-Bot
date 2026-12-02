@@ -197,7 +197,7 @@ jobs:
           uv pip install --system -r requirements.txt -r requirements-dev.txt
 
       - name: Run tests (sharded)
-        # --cov-fail-under=0 overrides the 99% aggregate in pyproject.toml for
+        # --cov-fail-under=0 overrides the 99.01% aggregate in pyproject.toml for
         # this step only. A shard runs a third of the suite and so measures a
         # third of the lines -- 55-65% -- which is not a coverage regression,
         # it is arithmetic. The real 99% gate is enforced once, in
@@ -317,7 +317,7 @@ jobs:
         run: coverage combine
 
       - name: Repo-wide coverage gate
-        # fail_under = 99 comes from [tool.coverage.report] in pyproject.toml.
+        # fail_under = 99.01 comes from [tool.coverage.report] in pyproject.toml.
         # -m --skip-covered so the failure notice names the files that are
         # short and the lines they are missing: the notice carries the tail of
         # this step, and a full listing of a 26k-statement repo pushed every

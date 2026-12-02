@@ -50,7 +50,7 @@ A hook error or malformed input must not turn an unapproved tool call into an al
 
 The blocking CI QE gate set includes the structural scaffold contract and registry evidence audit. The PostToolUse adapters lint the exact submitted content and verify the remote commit SHA. The required CI workflow executes the configured blocking QE gates against the actual pushed branch. The scaffold validator checks settings wiring, agent/skill frontmatter, tool inventory totality, policy permissions, protected paths, and CI wiring without executing hook commands.
 
-The repository CI workflow retains the merge-queue trigger, Python lint, six-shard Python tests, aggregate 99% coverage floors, architecture governance, frontend tests/browser E2E/build, and the all-jobs-green gate. These checks remain authoritative; local test/build/lint execution is not a substitute.
+The repository CI workflow retains the merge-queue trigger, Python lint, six-shard Python tests, aggregate coverage floor strictly above 99% (99.01%), architecture governance, frontend tests/browser E2E/build, and the all-jobs-green gate. These checks remain authoritative; local test/build/lint execution is not a substitute.
 
 ## Human-maintainer invocation
 
