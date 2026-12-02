@@ -350,7 +350,7 @@ class _StubHMM:
 
 
 def test_a_converged_restart_wins_over_a_better_scoring_unconverged_one(monkeypatch):
-    from test_detector import make_synthetic_features
+    from tests.test_detector import make_synthetic_features
 
     from src.regime import detector as mod
 
