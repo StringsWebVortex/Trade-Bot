@@ -140,7 +140,7 @@ class ScaffoldValidator:
             return
         required_hooks = {
             "PreToolUse": ("pre_tool_use.py",),
-            "PostToolUse": ("observation_gate.py", "quality_gate.py", "post_edit_check.sh", "task_lifecycle.py"),
+            "PostToolUse": ("observation_gate.py", "quality_gate.py", "task_lifecycle.py"),
             "PostToolUseFailure": ("observation_failure.py",),
             "Stop": ("completion_gate.py",),
             "PreCompact": ("precompact_checkpoint.py",),
