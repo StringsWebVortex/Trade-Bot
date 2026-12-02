@@ -392,6 +392,16 @@ class TestBranchAndBoundaryWrites:
             ".github/workflows/new-workflow.yml",
             "src/agent_control/new_gate.py",
             "CLAUDE.md",
+            "CODEOWNERS",
+            "config/command_policy.json",
+            "config/observation_boundary.json",
+            "config/command_policy.schema.json",
+            "config/observation_boundary.schema.json",
+            "config/arch_baseline.json",
+            "scripts/architecture/validate_arch.py",
+            "scripts/arch_gate.sh",
+            "tests/test_arch_ignore_scoping.py",
+            "tests/test_crypto_architect_skill.py",
         ],
     )
     def test_policy_directories_and_launch_configuration_are_protected(self, path: str) -> None:
