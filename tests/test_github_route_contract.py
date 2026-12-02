@@ -552,3 +552,31 @@ def test_github_file_urls_must_use_https() -> None:
         },
     )
     assert decision["permissionDecision"] == "deny"
+
+
+def test_github_file_url_must_match_the_bounded_path() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/other.md",
+        },
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_default_https_port_is_allowed_for_github_file_url() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com:443/repos/StringsWebVortex/Trade-Bot/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "allow"

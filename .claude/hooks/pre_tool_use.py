@@ -7,7 +7,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR", Path(__file__).resolve().parents[2])).resolve()
 sys.path.insert(0, str(ROOT))
@@ -121,7 +121,7 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
             port = parsed.port
         except ValueError:
             return "GitHub MCP URL is malformed; an exact repository target is required."
-        if parsed.scheme.lower() != "https" or parsed.username or parsed.password or port is not None:
+        if parsed.scheme.lower() != "https" or parsed.username or parsed.password or port not in (None, 443):
             return "GitHub MCP URL must use HTTPS without credentials or a non-default port."
         host = (parsed.hostname or "").lower()
         parts = [part for part in parsed.path.split("/") if part]
@@ -143,6 +143,23 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
             if match.group(1).lower() != _REPO_EXPECTED.lower():
                 return f"Search query conflicts with the required repository {_REPO_EXPECTED}."
     return ""
+
+def _github_url_path(url: str) -> str:
+    """Extract a file path only from recognized GitHub file-content URL forms."""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return ""
+    parts = [unquote(part) for part in parsed.path.split("/") if part]
+    host = (parsed.hostname or "").lower()
+    if host == "api.github.com" and len(parts) >= 5 and parts[0] == "repos" and parts[3] == "contents":
+        return "/".join(parts[4:])
+    if host in {"github.com", "www.github.com"} and len(parts) >= 5 and parts[2] == "blob":
+        return "/".join(parts[4:])
+    if host == "raw.githubusercontent.com" and len(parts) >= 4:
+        return "/".join(parts[3:])
+    return ""
+
 
 def _normal_path(value: Any) -> str:
     if not isinstance(value, str):
@@ -370,6 +387,9 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
             ref = tool_input.get("ref") or tool_input.get("branch")
             if not path or not isinstance(ref, str) or not ref.strip():
                 return {"permissionDecision": "deny", "permissionDecisionReason": "A safe repository-relative path and explicit ref are required for a bounded read."}
+            url = tool_input.get("url")
+            if isinstance(url, str) and url.strip() and _github_url_path(url) != path:
+                return {"permissionDecision": "deny", "permissionDecisionReason": "GitHub file URL path must exactly match the bounded repository path."}
             try:
                 target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "read_targets")
                 target_store.put(path, ref, {targets[0]: tool_input[targets[0]]})
