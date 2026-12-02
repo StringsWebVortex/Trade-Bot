@@ -25,7 +25,7 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 CONTRACT = PROJECT_DIR / ".claude" / "hooks" / "_gh_contract.py"
-REPO = {"owner": "zulqarnain106612-cpu", "repo": "Trade-Bot"}
+REPO = {"owner": "StringsWebVortex", "repo": "Trade-Bot"}
 
 
 def load_contract():
@@ -174,6 +174,7 @@ class TestWriteRouteEndToEnd:
                 "path": path,
                 "branch": "contract/fixture",
                 "message": "fix value",
+                "sha": "fixturesha",
                 "content": (
                     f"{ghc.DELTA_SENTINEL}\n<<<<<<< OLD\n    return 1\n"
                     "======= NEW\n    return 2\n>>>>>>> END\n"
@@ -209,6 +210,7 @@ class TestWriteRouteEndToEnd:
                 "path": path,
                 "branch": "contract/fixture",
                 "message": "rewrite",
+                "sha": "fixturesha",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
         )
@@ -305,7 +307,7 @@ class TestCiRequestsReceiveOnlyTheVerdict:
     def test_a_pull_request_url_also_identifies_the_target(self, fake_verdict) -> None:
         decide(
             "mcp__github__get_workflow_run_logs",
-            {**REPO, "url": "https://api.github.com/repos/o/r/pulls/88/checks"},
+            {**REPO, "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/pulls/88/checks"},
         )
         assert fake_verdict.seen_hint == 88
 
@@ -391,10 +393,10 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
     @pytest.mark.parametrize(
         "url",
         [
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/check-runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/commits/abc/status",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/artifacts",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/check-runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/commits/abc/status",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/artifacts",
         ],
     )
     def test_a_ci_url_on_an_allowed_tool_returns_the_verdict(self, fake_verdict, url) -> None:
