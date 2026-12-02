@@ -59,7 +59,8 @@
     "AGENTS.md",
     "tests/test_ci_failure_notify_workflow.py",
     "tests/test_ci_notice_supersession.py",
-    "tests/test_merge_queue_wiring.py"
+    "tests/test_merge_queue_wiring.py",
+    "CODEOWNERS"
   ],
   "policy": {
     "changed_local_source": "diff_first",
