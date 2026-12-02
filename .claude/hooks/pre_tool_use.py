@@ -49,6 +49,7 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "tests/test_observation_boundary_contract.py",
         "tests/test_pre_tool_use_hook.py",
         "tests/test_github_route_contract.py",
+        "src/agent_control",
         "src/agent_control/reliability.py",
         "src/agent_control/completion.py",
     }
@@ -184,10 +185,6 @@ def _github_route_violation(event: dict) -> str:
                 return f"Search must explicitly identify {REPOSITORY}."
             if re.search(r"\brepo:\s*[^ ]+", query, re.IGNORECASE):
                 return f"Search cannot smuggle a second repository; scope it to {REPOSITORY}."
-        if base_tool == "get_file_contents":
-            targets = [key for key in data if key in {"tb_lines", "tb_anchor"}]
-            if len(targets) != 1:
-                return "Read must name exactly one bounded target (tb_lines or tb_anchor)."
 
     if base_tool == "create_branch":
         if not _repo_matches(data):
@@ -244,6 +241,15 @@ def _decision(payload: dict) -> dict:
     violations = _violations(event, config)
     if violations:
         return {"permissionDecision": "deny", "permissionDecisionReason": "; ".join(violations)}
+    namespace, base_tool = _normal_tool_name(str(event.get("tool_name", "")))
+    if namespace == "github" and base_tool == "get_file_contents":
+        data = event.get("tool_input") or {}
+        targets = [key for key in data if key in {"tb_lines", "tb_anchor"}]
+        if len(targets) != 1:
+            return {
+                "permissionDecision": "deny",
+                "permissionDecisionReason": "Read must name its target exactly once (add tb_lines or tb_anchor).",
+            }
     return {"permissionDecision": "allow"}
 
 def main() -> None:
