@@ -12,8 +12,8 @@ try:
 except ImportError:  # the project declares jsonschema; absence is a broken gate runtime
     jsonschema = None
 
-import qe_registry_refs as refs
 import qe_evidence
+import qe_registry_refs as refs
 
 _REPO = Path(__file__).resolve().parents[4]
 _SKILL = Path(__file__).resolve().parents[1]
@@ -222,8 +222,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         fn = _GATE_REGISTRY.get(gate_id)
         if fn is None:
-            print(f"[skip] no runner for {gate_id!r}")
-            return 0
+            print(f"[error] no runner registered for configured gate {gate_id!r}", file=sys.stderr)
+            return 2
         result = fn(config)
         if not result.passed:
             for finding in result.findings:
