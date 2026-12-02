@@ -137,7 +137,7 @@ def valid_tree(root: Path) -> None:
     write(
         root,
         ".claude/agents/reviewer.md",
-        "---\nname: reviewer\ndescription: Read-only review agent\ntools: Read, Grep\nmodel: sonnet\n---\nReview.\n",
+        "---\nname: reviewer\ndescription: Read-only review agent\ntools: mcp__github__get_file_contents, mcp__github__search_code\nmodel: sonnet\n---\nReview.\n",
     )
     write(root, "src/agent_control/hook_protocol.py", 'EVENTS = ("stop", "precompact", "session-start", "post-bash")\n')
     write(
