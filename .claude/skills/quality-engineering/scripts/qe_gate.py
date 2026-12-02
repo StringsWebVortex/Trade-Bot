@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -187,6 +189,69 @@ def _validate_plan(plan: dict) -> tuple[bool, str]:
                 "defect_fix requires a new REG- registry entry so the fix is never silently reverted"
             )
     return True, ""
+
+
+@_register("gate-change-plans")
+def gate_change_plans(config: dict) -> GateResult:
+    """Validate tracked plans and require a changed plan for material PR changes."""
+    plan_dir = _REPO / "docs" / "quality" / "change-plans"
+    if plan_dir.is_symlink():
+        return GateResult(False, True, ["change-plan directory must not be a symlink"])
+    plans = sorted(plan_dir.glob("*.json")) if plan_dir.is_dir() else []
+    findings: list[str] = []
+
+    for plan_path in plans:
+        if plan_path.is_symlink():
+            findings.append(f"{plan_path.relative_to(_REPO)} must not be a symlink")
+            continue
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            findings.append(f"{plan_path.relative_to(_REPO)} cannot be read: {exc}")
+            continue
+        ok, detail = _validate_plan(plan)
+        if not ok:
+            findings.append(f"{plan_path.relative_to(_REPO)}: {detail}")
+
+    base_ref = os.environ.get("GITHUB_BASE_REF", "").strip()
+    if base_ref:
+        diff = subprocess.run(
+            ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
+            cwd=_REPO,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if diff.returncode != 0:
+            findings.append(f"cannot determine PR change scope for plan coverage: {diff.stderr.strip()}")
+        else:
+            changed = {line.strip() for line in diff.stdout.splitlines() if line.strip()}
+            material_prefixes = (
+                ".claude/", ".github/workflows/", "config/", "src/", "common/",
+                "frontend/", "kg/", "orchestrator/", "rag_mongo/", "review/",
+                "scripts/", "tests/", "tools/",
+            )
+            material_files = {
+                "Dockerfile", "pyproject.toml", "requirements.txt",
+                "requirements-dev.txt", "requirements-pyre.txt", ".python-version",
+            }
+            material = {
+                path for path in changed
+                if path in material_files or path.startswith(material_prefixes)
+            }
+            changed_plans = {
+                path for path in changed
+                if path.startswith("docs/quality/change-plans/") and path.endswith(".json")
+            }
+            if material and not changed_plans:
+                findings.append(
+                    f"{len(material)} material file(s) changed without a change plan in docs/quality/change-plans/"
+                )
+
+    if findings:
+        return GateResult(False, True, sorted(findings), f"{len(findings)} change-plan violation(s)")
+    return GateResult(True, True, detail=f"{len(plans)} change plan(s) validated")
 
 
 def main(argv: list[str] | None = None) -> int:
