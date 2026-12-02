@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Enforce a per-file coverage floor on top of the repo-wide gate.
 
-``--cov-fail-under=99`` is an *aggregate*: a single critical file can rot from
+``--cov-fail-under=99.01`` is an *aggregate*: a single critical file can rot from
 99% to 40% and the total barely moves, because the other twenty thousand
 statements absorb it. This check closes that hole by requiring every measured
 file to clear ``MIN_PERCENT`` on its own.

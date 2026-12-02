@@ -25,7 +25,7 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 CONTRACT = PROJECT_DIR / ".claude" / "hooks" / "_gh_contract.py"
-REPO = {"owner": "zulqarnain106612-cpu", "repo": "Trade-Bot"}
+REPO = {"owner": "StringsWebVortex", "repo": "Trade-Bot"}
 
 
 def load_contract():
@@ -92,6 +92,7 @@ class TestInventoryIsTotal:
             "push_files",
             "delete_file",
             "merge_pull_request",
+            "enable_pr_auto_merge",
             "create_repository",
             "fork_repository",
             "pull_request_review_write",
@@ -157,7 +158,7 @@ def seeded_blob():
     store = ghc.BlobStore(PROJECT_DIR / ".claude" / ".hook-state" / "gh_blobs")
     path = "tests/_contract_fixture.py"
     body = "def value():\n    return 1\n" + "".join(f"# pad {i}\n" for i in range(40))
-    store.put(path, "contract/fixture", body, sha="fixturesha")
+    store.put(path, "contract/fixture", body, sha="a" * 40)
     yield path, body
     target = store._key(path, "contract/fixture")
     if target.exists():
@@ -184,7 +185,7 @@ class TestWriteRouteEndToEnd:
         updated = decision["updatedInput"]
         # The agent sent four lines; GitHub receives the whole file.
         assert updated["content"] == body.replace("return 1", "return 2")
-        assert updated["sha"] == "fixturesha"
+        assert updated["sha"] == "a" * 40
 
     def test_delta_without_a_fetched_body_is_refused(self) -> None:
         decision = decide(
@@ -208,6 +209,7 @@ class TestWriteRouteEndToEnd:
                 **REPO,
                 "path": path,
                 "branch": "contract/fixture",
+                "sha": "a" * 40,
                 "message": "rewrite",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
@@ -276,6 +278,7 @@ class TestCiRequestsReceiveOnlyTheVerdict:
                 {**REPO, "method": "get_check_runs", "pullNumber": 7},
             ),
             ("mcp__github__get_workflow_run_logs", {**REPO, "run_id": 1}),
+            ("mcp__github__get_job_logs", {**REPO, "job_id": 1}),
             ("mcp__github__list_workflow_run_artifacts", {**REPO, "run_id": 1}),
             ("Bash", {"command": "gh run view --log"}),
             ("Bash", {"command": "gh pr checks 7"}),
@@ -391,10 +394,10 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
     @pytest.mark.parametrize(
         "url",
         [
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/check-runs/1",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/commits/abc/status",
-            "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/artifacts",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/check-runs/1",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/commits/abc/status",
+            "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/artifacts",
         ],
     )
     def test_a_ci_url_on_an_allowed_tool_returns_the_verdict(self, fake_verdict, url) -> None:
@@ -426,3 +429,160 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
         )
         assert decision["permissionDecision"] == "deny"
         assert "get_status" in decision["permissionDecisionReason"]
+
+
+class TestWorkflowDispatchBoundary:
+    def test_ci_workflow_dispatch_allowed_on_scaffold_branch(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "ci.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "allow"
+
+    def test_pyre_workflow_dispatch_allowed_on_active_stack_base(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "pyre.yml", "ref": "claude/project-thread-96rsrm"},
+        )
+        assert decision["permissionDecision"] == "allow"
+
+    def test_workflow_dispatch_rejects_non_ci_workflow(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "deploy.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
+
+    def test_workflow_dispatch_rejects_path_like_workflow_selector(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "../ci.yml", "ref": "codex/agent-scaffold-e2e-hardening"},
+        )
+        assert decision["permissionDecision"] == "deny"
+
+
+    def test_workflow_dispatch_rejects_unapproved_ref(self) -> None:
+        decision = decide(
+            "mcp__github__actions_run_trigger",
+            {**REPO, "workflow_id": "ci.yml", "ref": "release"},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "limited to ci.yml or pyre.yml" in decision["permissionDecisionReason"]
+
+
+def test_update_pull_request_cannot_close_pr() -> None:
+    decision = decide(
+        "mcp__github__update_pull_request",
+        {**REPO, "pull_number": 565, "state": "closed"},
+    )
+    assert decision["permissionDecision"] == "deny"
+    assert "cannot close" in decision["permissionDecisionReason"]
+
+
+def test_api_github_url_parses_owner_and_repository_segments() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "allow"
+
+
+def test_api_github_url_rejects_a_different_repository() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com/repos/another-owner/another-repo/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_anchor_read_returns_the_window_around_a_late_anchor() -> None:
+    body = "\n".join(f"line-{i}" for i in range(500))
+    block, problem = ghc.slice_to_target(body, {"tb_anchor": "line-250"})
+    assert not problem
+    assert len(block.splitlines()) == ghc.HARD_MAX_TARGET_LINES
+    assert "251| line-250" in block
+    assert "1| line-0" not in block
+
+
+def test_anchor_read_rejects_an_absent_anchor() -> None:
+    block, problem = ghc.slice_to_target("alpha\nbeta\n", {"tb_anchor": "missing"})
+    assert block == ""
+    assert "not present" in problem
+
+
+def test_file_routes_reject_windows_and_ambiguous_paths() -> None:
+    for path in ("C:/outside.py", "C:\\outside.py", "/outside.py", "../outside.py", "src//bad.py", "src/./bad.py"):
+        decision = decide(
+            "mcp__github__create_or_update_file",
+            {**REPO, "path": path, "branch": "codex/agent-scaffold-end2end-verified", "content": "x", "message": "write"},
+        )
+        assert decision["permissionDecision"] == "deny"
+
+
+def test_bounded_reads_reject_windows_absolute_paths() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {**REPO, "path": "C:/outside.py", "ref": "main", "tb_lines": "1-2"},
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_github_file_urls_must_use_https() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "http://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_github_file_url_must_match_the_bounded_path() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/other.md",
+        },
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_default_https_port_is_allowed_for_github_file_url() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "https://api.github.com:443/repos/StringsWebVortex/Trade-Bot/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "allow"
+
+
+def test_blob_store_rejects_non_hex_sha(tmp_path) -> None:
+    store = ghc.BlobStore(tmp_path / "blob-store")
+    with pytest.raises(ValueError, match="40 hexadecimal"):
+        store.put("src/example.py", "feature/fixture", "content", sha="not-a-github-sha")

@@ -95,6 +95,7 @@ def collector_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     event = tmp_path / "event.json"
     trigger = {"name": "CI", "status": "completed", "event": "pull_request"}
     event.write_text(json.dumps({"workflow_run": trigger}), encoding="utf-8")
+    monkeypatch.setattr(ci_diagnostics, "_repo_slug", lambda: "o/r")
     for key, value in {
         "GITHUB_EVENT_PATH": str(event),
         "GITHUB_EVENT_NAME": "workflow_run",

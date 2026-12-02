@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/zulqarnain106612-cpu/Trade-Bot/config/quality_registry.schema.json",
+  "$id": "https://github.com/StringsWebVortex/Trade-Bot/config/quality_registry.schema.json",
   "title": "Trade-Bot quality and security requirements registry",
   "description": "Structural and cross-field contract for config/quality_registry.json. The conditional rules below (status vs verification, status vs planned_in, id prefix vs kind, critical vs waiver) used to live only in src/quality/registry.py, which meant any tool that read the registry without importing that module -- a deploy step, an editor, a review bot -- saw a file that looked valid and was not. They are expressed here so the JSON enforces itself. What remains in the loader is only what JSON Schema genuinely cannot express: whether a named test exists on disk, whether depends_on resolves, and whether the dependency graph is acyclic.",
   "type": "object",

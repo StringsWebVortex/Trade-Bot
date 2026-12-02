@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 import qe_registry_refs as refs
+
+# Registry IDs are prefix-qualified numeric identifiers with no upper digit limit.
+ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
 
 # Paths can be monkeypatched by tests.
 _REPO = Path(__file__).resolve().parents[4]
@@ -163,6 +167,10 @@ def main(argv: list[str]) -> int:
                 f"Entry {entry_id!r} already exists on {taken[entry_id]} — "
                 "choose a different ID."
             )
+
+    if not isinstance(entry_id, str) or not ID_RE.fullmatch(entry_id):
+        print(f"[error] invalid registry ID: {entry_id!r}", file=sys.stderr)
+        return 1
 
     # Derive kind from prefix.
     if entry_id.startswith("REG-"):

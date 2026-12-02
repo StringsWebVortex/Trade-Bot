@@ -419,7 +419,7 @@ agent path: Claude sessions in this repository do not run tests locally, and
 GitHub Actions (`ci.yml`) is the sole execution path for test, lint and gate
 results (see `CLAUDE.md` section 14).
 
-- Global coverage gate: **99%** (`--cov-fail-under=99`, enforced in `pyproject.toml`; `fail_under = 99`)
+- Global coverage gate: **greater than 99%** (`--cov-fail-under=99.01`, enforced in `pyproject.toml`; `fail_under = 99.01`)
 - Per-file floors (stricter, safety-critical paths — `scripts/check_coverage_floors.py`): `src/execution/live.py` 75%, `paper.py`/`order_fsm.py`/`order_manager.py` 70%, `src/engine/orchestrator.py` 60%, `signal_engine.py` 65%, `src/risk/gates.py` 70%, `cognitive_engine.py` 65%, `kelly.py` 70%, `src/diagnostics/runtime_monitor.py` 50%
 - `tests/test_timescale_storage.py` requires a reachable TimescaleDB (`scripts/timescaledb.sh up` locally; a service container in CI) — self-skips otherwise
 

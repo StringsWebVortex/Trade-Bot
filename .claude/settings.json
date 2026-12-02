@@ -1,21 +1,203 @@
 {
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "mcp__github__get_file_contents",
+      "mcp__github__search_code",
+      "mcp__github__pull_request_read",
+      "mcp__github__issue_read",
+      "mcp__github__list_pull_requests",
+      "mcp__github__list_issues",
+      "mcp__github__list_commits",
+      "mcp__github__get_commit",
+      "mcp__github__list_branches",
+      "mcp__github__create_branch",
+      "mcp__github__get_tag",
+      "mcp__github__list_tags",
+      "mcp__github__list_releases",
+      "mcp__github__get_latest_release",
+      "mcp__github__get_release_by_tag",
+      "mcp__github__get_me",
+      "mcp__github__list_repository_collaborators",
+      "mcp__github__get_teams",
+      "mcp__github__get_team_members",
+      "mcp__github__actions_list",
+      "mcp__github__actions_get",
+      "mcp__github__actions_run_trigger",
+      "mcp__github__get_check_run",
+      "mcp__github__get_job_logs",
+      "mcp__github__get_label",
+      "mcp__github__list_issue_fields",
+      "mcp__github__list_issue_types",
+      "mcp__github__update_issue_comment",
+      "mcp__github__update_pull_request",
+      "mcp__github__request_copilot_review",
+      "mcp__github__resolve_review_thread",
+      "mcp__github__unresolve_review_thread",
+      "mcp__github__run_secret_scanning",
+      "mcp__github__sub_issue_write",
+      "mcp__github__disable_pr_auto_merge",
+      "mcp__github__add_comment_to_pending_review",
+      "mcp__github__create_or_update_file",
+      "mcp__github__add_issue_comment",
+      "mcp__github__add_reply_to_pull_request_comment",
+      "mcp__github__issue_write",
+      "mcp__github__create_pull_request",
+      "Bash(./scripts/prfail --pr *)",
+      "Bash(python3 scripts/apply_ci_patch.py *)",
+      "mcp__github__get_workflow_run_logs",
+      "mcp__github__list_workflow_run_artifacts",
+      "mcp__github__update_pull_request_branch",
+      "Task"
+    ],
+    "deny": [
+      "Read",
+      "Write",
+      "Edit",
+      "MultiEdit",
+      "NotebookRead",
+      "NotebookEdit",
+      "Glob",
+      "Grep",
+      "LS",
+      "WebFetch",
+      "WebSearch",
+      "mcp__remote-devices__*",
+      "mcp__Desktop_Commander__*",
+      "mcp__vscode-debug__*",
+      "ScheduleWakeup",
+      "CronCreate",
+      "RemoteTrigger",
+      "mcp__github__subscribe_pr_activity",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/*.p12)",
+      "Read(**/id_rsa*)",
+      "Read(**/id_ed25519*)",
+      "Read(**/secrets/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)",
+      "Bash(rm -r -f *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force *)",
+      "Bash(git push * --force-with-lease *)",
+      "Bash(git push * -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean -f *)",
+      "Bash(git clean -fd *)",
+      "Bash(git commit * --no-verify *)",
+      "Bash(git push * --no-verify *)",
+      "Bash(dropdb *)",
+      "Bash(* DROP DATABASE *)",
+      "Bash(* drop database *)",
+      "Bash(docker compose down -v *)",
+      "Bash(docker volume rm *)"
+    ]
+  },
   "hooks": {
-    "PostToolUse": [
+    "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post_edit_check.sh"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre_tool_use.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/observation_gate.py\"",
+            "timeout": 10
           }
         ]
       },
       {
-        "matcher": "Write|Edit",
+        "matcher": "mcp__github__create_or_update_file",
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/quality_gate.py"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post_edit_check.sh",
+            "timeout": 45
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__github__create_or_update_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/quality_gate.py\"",
+            "timeout": 150
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/task_lifecycle.py\" post-bash",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/observation_failure.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/task_lifecycle.py\" session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/precompact_checkpoint.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/completion_gate.py\"",
+            "timeout": 10
           }
         ]
       }

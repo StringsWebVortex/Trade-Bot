@@ -117,6 +117,8 @@ class BlobStore:
         return self._dir / digest
 
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+            raise ValueError("GitHub blob SHA must contain exactly 40 hexadecimal characters")
         self._key(path, branch).write_text(json.dumps({"body": body, "sha": sha}))
 
     def get(self, path: str, branch: str) -> dict | None:
@@ -124,6 +126,31 @@ class BlobStore:
         if not key.exists():
             return None
         return json.loads(key.read_text())
+
+
+class ReadTargetStore:
+    """One-shot target metadata passed from PreToolUse to PostToolUse."""
+
+    def __init__(self, directory: Path) -> None:
+        self._dir = directory
+        self._dir.mkdir(parents=True, exist_ok=True)
+
+    def _key(self, path: str, branch: str) -> Path:
+        digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
+        return self._dir / digest
+
+    def put(self, path: str, branch: str, target: dict) -> None:
+        self._key(path, branch).write_text(json.dumps(target))
+
+    def pop(self, path: str, branch: str) -> dict | None:
+        key = self._key(path, branch)
+        if not key.exists():
+            return None
+        try:
+            value = json.loads(key.read_text(encoding="utf-8"))
+        finally:
+            key.unlink(missing_ok=True)
+        return value if isinstance(value, dict) else None
 
 
 # ---------------------------------------------------------------------------
@@ -153,10 +180,16 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
     if "tb_anchor" in target:
         anchor = str(target["tb_anchor"])
         matches = [i for i, line in enumerate(lines) if anchor in line]
+        if not matches:
+            return "", f"anchor is not present in the file: {anchor!r}"
         if len(matches) > 1:
             return "", f"anchor matches {len(matches)} lines — make it unique"
-        capped = lines[:HARD_MAX_TARGET_LINES]
-        block = "\n".join(f"{i + 1}| {line}" for i, line in enumerate(capped))
+        anchor_line = matches[0]
+        start = max(0, anchor_line - HARD_MAX_TARGET_LINES // 2)
+        end = min(len(lines), start + HARD_MAX_TARGET_LINES)
+        start = max(0, end - HARD_MAX_TARGET_LINES)
+        selected = lines[start:end]
+        block = "\n".join(f"{i + start + 1}| {line}" for i, line in enumerate(selected))
         return block, ""
 
     return "", "no target specified"
@@ -168,7 +201,7 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
 
 _CI_URL_RE = re.compile(
     r"(?:api\.github\.com|github\.com/)[^#\s]*"
-    r"(?:/actions/|/check-runs?|/check-suites?|/statuses/|/artifacts|/workflow_runs)",
+    r"(?:/actions/|/check-runs?|/check-suites?|/statuses/|/commits/[^/?#]+/status|/artifacts|/workflow_runs)",
     re.IGNORECASE,
 )
 _PR_NUMBER_RE = re.compile(r"/pulls?/(\d+)")
@@ -190,10 +223,12 @@ def _pr_number_from_url(url: str) -> int | None:
 # Tools allowed with specific routing contracts.
 CONTRACTS: dict[str, str] = {
     "create_or_update_file": "write-budget + delta-patch route",
+    "search_code": "repository-scoped code search; explicit repository required",
+    "create_pull_request": "pull request creation restricted to approved main or active stack base",
     "get_file_contents": "read with target narrowing; CI URLs return verdict",
     "pull_request_read": "CI check-status methods return verdict",
-    "get_workflow_run_logs": "CI log — verdict only",
-    "list_workflow_run_artifacts": "CI artifact listing — verdict only",
+    "get_workflow_run_logs": "intercepted and denied; use scripts/prfail --pr for the filtered verdict",
+    "list_workflow_run_artifacts": "intercepted and denied; use scripts/prfail --pr for the filtered verdict",
     "add_issue_comment": "issue comment write allowed",
     "add_reply_to_pull_request_comment": "PR comment reply allowed",
     "issue_read": "issue read allowed",
@@ -203,7 +238,7 @@ CONTRACTS: dict[str, str] = {
     "list_commits": "commit list allowed",
     "get_commit": "commit read allowed",
     "list_branches": "branch list allowed",
-    "create_branch": "branch create allowed",
+    "create_branch": "branch creation restricted to approved base refs",
     "get_tag": "tag read allowed",
     "list_tags": "tag list allowed",
     "list_releases": "release list allowed",
@@ -216,8 +251,8 @@ CONTRACTS: dict[str, str] = {
     "actions_list": "actions list allowed",
     "actions_get": "action get allowed",
     "actions_run_trigger": "action run trigger allowed",
-    "get_check_run": "check run read allowed",
-    "get_job_logs": "job logs read allowed",
+    "get_check_run": "intercepted and denied; use scripts/prfail --pr for the filtered verdict",
+    "get_job_logs": "intercepted and denied; use scripts/prfail --pr for the filtered verdict",
     "get_label": "label read allowed",
     "list_issue_fields": "issue fields allowed",
     "list_issue_types": "issue types allowed",
@@ -230,25 +265,80 @@ CONTRACTS: dict[str, str] = {
     "run_secret_scanning": "secret scanning allowed",
     "sub_issue_write": "sub-issue write allowed",
     "disable_pr_auto_merge": "PR auto-merge disable allowed",
-    "enable_pr_auto_merge": "PR auto-merge enable allowed",
     "add_comment_to_pending_review": "pending review comment allowed",
 }
 
 # Tools explicitly denied. All values must be non-empty reason strings.
 DENIED_TOOLS: dict[str, str] = {
-    "push_files": "Direct multi-file push bypasses the write-budget and delta-patch contract.",
-    "delete_file": "File deletion requires a governance review outside this session.",
+    "push_files": "Blind multi-file overwrite is denied; use one SHA-bound file write.",
+    "delete_file": "Destructive file deletion is denied by the repository write contract.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
+    "enable_pr_auto_merge": "Enabling auto-merge is a merge action and is denied pending human approval.",
     "create_repository": "Repository creation requires explicit owner approval.",
     "fork_repository": "Repository forking requires explicit owner approval.",
     "pull_request_review_write": "Review submission is a human-only action.",
 }
 
-# Full verified inventory: every tool the connected server exposes.
-# Must equal the union of CONTRACTS and DENIED_TOOLS keys.
-VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(CONTRACTS) | frozenset(DENIED_TOOLS)
+# Captured independently from the connected server's tools/list response.
+# Keep this literal inventory separate from CONTRACTS and DENIED_TOOLS so a
+# newly exposed server tool cannot become authorized by changing those maps.
+VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(
+    {
+        "actions_get",
+        "actions_list",
+        "actions_run_trigger",
+        "add_comment_to_pending_review",
+        "add_issue_comment",
+        "add_reply_to_pull_request_comment",
+        "create_branch",
+        "create_or_update_file",
+        "search_code",
+        "create_pull_request",
+        "create_repository",
+        "delete_file",
+        "disable_pr_auto_merge",
+        "enable_pr_auto_merge",
+        "fork_repository",
+        "get_check_run",
+        "get_commit",
+        "get_file_contents",
+        "get_job_logs",
+        "get_label",
+        "get_latest_release",
+        "get_me",
+        "get_release_by_tag",
+        "get_tag",
+        "get_team_members",
+        "get_teams",
+        "get_workflow_run_logs",
+        "issue_read",
+        "issue_write",
+        "list_branches",
+        "list_commits",
+        "list_issue_fields",
+        "list_issue_types",
+        "list_issues",
+        "list_pull_requests",
+        "list_releases",
+        "list_repository_collaborators",
+        "list_tags",
+        "list_workflow_run_artifacts",
+        "merge_pull_request",
+        "pull_request_read",
+        "pull_request_review_write",
+        "push_files",
+        "request_copilot_review",
+        "resolve_review_thread",
+        "run_secret_scanning",
+        "sub_issue_write",
+        "unresolve_review_thread",
+        "update_issue_comment",
+        "update_pull_request",
+        "update_pull_request_branch",
+    }
+)
 
 
 def unresolved_tools() -> frozenset[str]:
-    """Return tools in VERIFIED_SERVER_TOOLS not covered by any contract or denial."""
+    """Return verified server tools without an explicit allow/deny decision."""
     return VERIFIED_SERVER_TOOLS - frozenset(CONTRACTS) - frozenset(DENIED_TOOLS)

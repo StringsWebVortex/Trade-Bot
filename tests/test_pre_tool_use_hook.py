@@ -21,7 +21,7 @@ import pytest
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
-REPO = "zulqarnain106612-cpu/Trade-Bot"
+REPO = "StringsWebVortex/Trade-Bot"
 
 
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
@@ -99,7 +99,7 @@ class TestDefaultDeny:
     def test_unknown_future_github_tools_are_denied_by_default(self) -> None:
         assert_denied(
             "mcp__github__new_unreviewed_tool",
-            {"owner": "zulqarnain106612-cpu", "repo": "Trade-Bot"},
+            {"owner": "StringsWebVortex", "repo": "Trade-Bot"},
         )
 
     def test_malformed_hook_input_fails_closed(self) -> None:
@@ -196,6 +196,25 @@ class TestApprovedGithubRoute:
         )
         assert decision["permissionDecision"] == "allow"
 
+    def test_task_is_the_only_native_orchestration_exception(self) -> None:
+        decision = decide("Task", {"subagent_type": "reviewer", "description": "delegate read-only review", "prompt": "Review the supplied diff."})
+        assert decision["permissionDecision"] == "allow"
+        settings = json.loads((PROJECT_DIR / ".claude/settings.json").read_text())
+        assert "Task" in settings["permissions"]["allow"]
+        assert "Task" not in settings["permissions"]["deny"]
+
+    def test_task_rejects_unregistered_agents_and_background_runs(self) -> None:
+        assert_denied(
+            "Task",
+            {"subagent_type": "general-purpose", "description": "x", "prompt": "y"},
+            contains="nine contracted specialist agents",
+        )
+        assert_denied(
+            "Task",
+            {"subagent_type": "reviewer", "description": "x", "prompt": "y", "run_in_background": True},
+            contains="Background agent runs are denied",
+        )
+
     def test_tool_names_outside_the_verified_inventory_are_denied(self) -> None:
         # This server exposes no generic "fetch" tool. A name the verified
         # inventory does not carry is refused as unverified rather than
@@ -204,7 +223,7 @@ class TestApprovedGithubRoute:
             "mcp__github__fetch",
             {
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/contents/CLAUDE.md"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md"
                 )
             },
             contains="unverified",
@@ -284,7 +303,7 @@ class TestCIBoundary:
                 "path": "a.py",
                 "ref": "main",
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/"
                     "issues/439/comments"
                 ),
             },
@@ -293,13 +312,14 @@ class TestCIBoundary:
 
 
 class TestBranchAndBoundaryWrites:
-    def test_feature_branch_can_be_created_from_main_only(self) -> None:
+    @pytest.mark.parametrize("base", ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair"])
+    def test_feature_branch_can_be_created_from_an_approved_base(self, base: str) -> None:
         decision = decide(
             "mcp__github__create_branch",
             {
                 "repository_full_name": REPO,
                 "branch": "security/observation-boundary-test",
-                "from_branch": "main",
+                "from_branch": base,
             },
         )
         assert decision["permissionDecision"] == "allow"
@@ -308,18 +328,20 @@ class TestBranchAndBoundaryWrites:
         "args",
         [
             {"branch": "security/other-base", "from_branch": "legacy"},
+            {"branch": "security/unapproved", "from_branch": "another-feature"},
             {"branch": "main", "from_branch": "main"},
             {"branch": "", "from_branch": "main"},
+            {"branch": "security/with-sha", "from_branch": "main", "sha": "a" * 40},
         ],
     )
-    def test_branch_creation_from_non_main_or_arbitrary_sha_is_denied(self, args: dict) -> None:
+    def test_branch_creation_from_unapproved_base_or_invalid_name_is_denied(self, args: dict) -> None:
         assert_denied(
             "mcp__github__create_branch",
             {"repository_full_name": REPO, **args},
             contains="branch",
         )
 
-    def test_pull_request_must_target_main(self) -> None:
+    def test_pull_request_must_target_an_approved_base(self) -> None:
         assert_denied(
             "mcp__github__create_pull_request",
             {
@@ -328,8 +350,20 @@ class TestBranchAndBoundaryWrites:
                 "head": "security/observation-boundary",
                 "base": "another-feature",
             },
-            contains="target main",
+            contains="approved base branch",
         )
+
+    def test_stacked_pull_request_targeting_active_scaffold_branch_is_allowed(self) -> None:
+        decision = decide(
+            "mcp__github__create_pull_request",
+            {
+                "repository_full_name": REPO,
+                "title": "t",
+                "head": "security/observation-boundary",
+                "base": "claude/project-thread-96rsrm",
+            },
+        )
+        assert decision["permissionDecision"] == "allow"
 
     def test_ref_mutation_tools_are_not_in_the_verified_inventory(self) -> None:
         # update_ref and create_tree are not served here. They are refused as
@@ -354,7 +388,7 @@ class TestBranchAndBoundaryWrites:
         )
         assert decision["permissionDecision"] == "allow"
 
-    @pytest.mark.parametrize("branch", ["main", "master", "", None])
+    @pytest.mark.parametrize("branch", ["main", "master", "refs/heads/main", "origin/main", "main ", "", None])
     def test_writes_without_a_feature_branch_are_denied(self, branch: str | None) -> None:
         args = {
             "repository_full_name": REPO,
@@ -392,6 +426,23 @@ class TestBranchAndBoundaryWrites:
             ".github/workflows/new-workflow.yml",
             "src/agent_control/new_gate.py",
             "CLAUDE.md",
+            ".githooks/new-hook",
+            "scripts/claude/new_validator.py",
+            "docs/claude-scaffold/new-policy.md",
+            "tests/claude/new_contract_test.py",
+            "tests/test_arch_ignore_scoping.py",
+            "tests/test_codebase_index.py",
+            "audit/codebase_index.md",
+            "scripts/index.sh",
+            "config/observation_boundary.json",
+            "config/command_policy.json",
+            "config/quality_registry.json",
+            "config/quality_registry.schema.json",
+            "config/quality_registry.d/REG-9999.json",
+            "config/architecture_layers.json",
+            "config/arch_baseline.json",
+            "config/math_registry.json",
+            "CODEOWNERS",
         ],
     )
     def test_policy_directories_and_launch_configuration_are_protected(self, path: str) -> None:
@@ -417,7 +468,7 @@ class TestBranchAndBoundaryWrites:
                 "repository_full_name": REPO,
                 "branch": "security/agent-boundary",
                 "message": "m",
-                "files": [{"path": ".claude/settings.json", "content": "bypass"}],
+                "files": [{"path": "docs/example.md", "content": "bypass"}],
             },
             contains="blind multi-file overwrite",
         )

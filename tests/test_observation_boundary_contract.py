@@ -225,10 +225,11 @@ def test_route_gate_allows_only_scoped_github_operations():
             {
                 "tool_name": "mcp__github__get_file_contents",
                 "tool_input": {
-                    "owner": "zulqarnain106612-cpu",
+                    "owner": "StringsWebVortex",
                     "repo": "Trade-Bot",
                     "path": "CLAUDE.md",
                     "ref": "main",
+                    "tb_lines": "1-80",
                 },
             }
         )
@@ -250,11 +251,11 @@ def test_route_gate_denies_generic_github_fetch_of_ci_data():
             # the tool name itself is contracted.
             "tool_name": "mcp__github__get_file_contents",
             "tool_input": {
-                "owner": "zulqarnain106612-cpu",
+                "owner": "StringsWebVortex",
                 "repo": "Trade-Bot",
                 "path": "CLAUDE.md",
                 "ref": "main",
-                "url": "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/actions/runs/1",
+                "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/actions/runs/1",
             },
         }
     )
@@ -298,4 +299,11 @@ def test_config_carries_single_universal_policy():
     assert config["policy"]["changed_local_source"] == "diff_first"
     assert config["github_only_route"]["enabled"] is True
     assert config["github_only_route"]["unknown_tool_policy"] == "deny"
-    assert config["github_only_route"]["repository"] == "zulqarnain106612-cpu/Trade-Bot"
+    assert config["github_only_route"]["repository"] == "StringsWebVortex/Trade-Bot"
+    assert set(config["allowed_branch_bases"]) == {
+        "main", "claude/project-thread-96rsrm",
+        "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair",
+    }
+    assert set(config["allowed_pull_request_bases"]) == {
+        "main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening",
+    }

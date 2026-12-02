@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""kb_sync.py: rebuild/check .kb/index.json (run from the repo root).
+"""Human-maintainer utility: rebuild/check .kb/index.json (run from the repo root).\n\nThis script is not wired into Claude hooks; agents must use the GitHub-only route.
 Usage:
   python tools/kb_sync.py            # full incremental rebuild
-  python tools/kb_sync.py --file P   # fast update for one file (post-edit hook)
+  python tools/kb_sync.py --file P   # fast update for one file (human-maintainer utility)
   python tools/kb_sync.py --check    # exit 1 if index is stale/orphaned/unindexed
 """
 import ast
