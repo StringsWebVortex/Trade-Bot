@@ -45,13 +45,22 @@ def main() -> int:
     tool_input = payload.get("tool_input") or {}
     if tool_name.lower().endswith("create_or_update_file"):
         path = tool_input.get("path", "<unknown>")
+        branch = tool_input.get("branch", "<unknown>")
+        response = payload.get("tool_response")
+        commit = response.get("commit", {}) if isinstance(response, dict) else {}
+        commit_sha = (
+            (commit.get("sha") if isinstance(commit, dict) else None)
+            or (response.get("commit_sha") if isinstance(response, dict) else None)
+            or (response.get("sha") if isinstance(response, dict) else None)
+            or "<not returned>"
+        )
         print(json.dumps({
             "hookSpecificOutput": {
                 "hookEventName": "PostToolUse",
                 "additionalContext": (
-                    f"Remote GitHub write recorded for {path}. The local checkout was not changed; "
-                    "GitHub Actions must validate the committed branch before completion. "
-                    "Use ./scripts/prfail --pr <PR_NUMBER> for the bounded CI report."
+                    f"Remote GitHub write recorded: {path} on {branch}; commit {commit_sha}. "
+                    "The local checkout was not changed. GitHub Actions must validate the committed "
+                    "branch before completion. Use ./scripts/prfail --pr <PR_NUMBER> for the bounded CI report."
                 ),
             }
         }))
