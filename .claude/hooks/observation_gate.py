@@ -50,11 +50,10 @@ def tool_name(event: dict) -> str:
 
 def _git_diff_for_path(path: str) -> str:
     target = Path(path)
-    if target.is_absolute():
-        try:
-            target = target.resolve().relative_to(ROOT)
-        except ValueError:
-            raise ValueError("source path is outside the repository") from None
+    try:
+        target = (target if target.is_absolute() else ROOT / target).resolve().relative_to(ROOT)
+    except ValueError:
+        raise ValueError("source path is outside the repository") from None
     result = subprocess.run(
         ["git", "diff", "--no-ext-diff", "--", target.as_posix()],
         cwd=ROOT,
@@ -178,6 +177,15 @@ def _compact_value(value: Any) -> Any:
     return value
 
 
+def _compact_content_list(items: list) -> list:
+    return _compact_value(items)
+
+
+def _compact_mcp_dict(response: dict) -> dict:
+    compacted = _compact_value(response)
+    return compacted if isinstance(compacted, dict) else {}
+
+
 def _extract_file_body(response: Any) -> tuple[str | None, str, str]:
     sha = ""
     encoding = ""
@@ -248,7 +256,7 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     if not target and isinstance(path, str):
         target = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets").pop(path, branch) or {}
     body, sha, _encoding = _extract_file_body(response)
-    if not isinstance(path, str) or not path or not body or len(target) != 1:
+    if not isinstance(path, str) or not path or body is None or len(target) != 1:
         return _wrap(
             {"error": "bounded GitHub file read withheld: target or file metadata missing"},
             decision="block",
