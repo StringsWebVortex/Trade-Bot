@@ -47,9 +47,17 @@ def main() -> int:
         path = tool_input.get("path", "<unknown>")
         branch = tool_input.get("branch", "<unknown>")
         response = payload.get("tool_response")
+        if isinstance(response, str):
+            try:
+                response = json.loads(response)
+            except json.JSONDecodeError:
+                response = {}
+        if isinstance(response, dict) and isinstance(response.get("result"), dict):
+            response = response["result"]
         commit = response.get("commit", {}) if isinstance(response, dict) else {}
         commit_sha = (
             (commit.get("sha") if isinstance(commit, dict) else None)
+            or (commit.get("commit_sha") if isinstance(commit, dict) else None)
             or (response.get("commit_sha") if isinstance(response, dict) else None)
             or (response.get("sha") if isinstance(response, dict) else None)
             or "<not returned>"
