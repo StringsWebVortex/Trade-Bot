@@ -7,6 +7,7 @@ executes commands declared in Claude settings or QE configuration.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -22,6 +23,19 @@ REQUIRED_FILES = (
     ".claude/skills/quality-engineering/schemas/qe_config.schema.json",
     ".claude/skills/quality-engineering/scripts/qe_gate.py",
     ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
+    ".claude/skills/quality-engineering/scripts/qe_evidence.py",
+    ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
+    ".claude/hooks/pre_tool_use.py",
+    ".claude/hooks/_gh_contract.py",
+    ".claude/hooks/observation_gate.py",
+    ".claude/hooks/observation_failure.py",
+    ".claude/hooks/quality_gate.py",
+    ".claude/hooks/completion_gate.py",
+    ".claude/hooks/precompact_checkpoint.py",
+    ".claude/hooks/task_lifecycle.py",
+    ".claude/hooks/post_edit_check.sh",
+    "src/agent_control/hook_protocol.py",
+    "src/agent_control/hooks.py",
 )
 HOOK_PATH_PATTERN = re.compile(r"\.claude/hooks/[A-Za-z0-9_.-]+")
 
@@ -113,6 +127,42 @@ class ScaffoldValidator:
         if not isinstance(hooks, dict) or not hooks:
             self.error(".claude/settings.json", "hooks must be a non-empty object")
             return
+        required_hooks = {
+            "PreToolUse": ("pre_tool_use.py",),
+            "PostToolUse": ("observation_gate.py", "quality_gate.py", "post_edit_check.sh", "task_lifecycle.py"),
+            "PostToolUseFailure": ("observation_failure.py",),
+            "Stop": ("completion_gate.py",),
+            "PreCompact": ("precompact_checkpoint.py",),
+            "SessionStart": ("task_lifecycle.py",),
+        }
+        for event, required_names in required_hooks.items():
+            entries = hooks.get(event)
+            if not isinstance(entries, list):
+                self.error(f".claude/settings.json:hooks.{event}", "required lifecycle event is not registered")
+                continue
+            commands = [
+                command.get("command", "")
+                for entry in entries if isinstance(entry, dict)
+                for command in entry.get("hooks", []) if isinstance(command, dict)
+            ]
+            for filename in required_names:
+                if not any(filename in command for command in commands):
+                    self.error(f".claude/settings.json:hooks.{event}", f"required hook {filename!r} is not wired")
+        permissions = settings.get("permissions")
+        if not isinstance(permissions, dict):
+            self.error(".claude/settings.json:permissions", "permissions object is required")
+        else:
+            denied = set(permissions.get("deny", []))
+            allowed = set(permissions.get("allow", []))
+            for name in ("Read", "Write", "Edit", "Glob", "Grep", "LS", "WebFetch", "WebSearch",
+                         "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity"):
+                if name not in denied:
+                    self.error(".claude/settings.json:permissions.deny", f"required denial {name!r} is missing")
+            for name in ("Bash(./scripts/prfail --pr *)", "Bash(python3 scripts/apply_ci_patch.py *)",
+                         "mcp__github__get_file_contents", "mcp__github__create_or_update_file",
+                         "mcp__github__pull_request_read"):
+                if name not in allowed:
+                    self.error(".claude/settings.json:permissions.allow", f"required allow rule {name!r} is missing")
         for event, matchers in hooks.items():
             location = f".claude/settings.json:hooks.{event}"
             if not isinstance(matchers, list) or not matchers:
@@ -189,6 +239,31 @@ class ScaffoldValidator:
                 self.error(schema_path, "root schema must declare required properties")
         if config is None:
             return
+        change_schema_path = ".claude/skills/quality-engineering/schemas/change_plan.schema.json"
+        change_schema = self.read_json(change_schema_path) if (self.root / change_schema_path).is_file() else None
+        try:
+            import jsonschema
+        except ImportError:
+            self.error(config_path, "jsonschema is required for authentic schema validation")
+        else:
+            for candidate_path, candidate_schema, candidate in (
+                (schema_path, schema, config),
+                (change_schema_path, change_schema, None),
+            ):
+                if candidate_schema is None:
+                    continue
+                try:
+                    jsonschema.Draft7Validator.check_schema(candidate_schema)
+                    if candidate is not None:
+                        errors = sorted(
+                            jsonschema.Draft7Validator(candidate_schema).iter_errors(candidate),
+                            key=lambda error: (list(error.path), error.message),
+                        )
+                        for error in errors:
+                            location = "/".join(str(part) for part in error.path) or "<root>"
+                            self.error(candidate_path, f"schema violation at {location}: {error.message}")
+                except (jsonschema.SchemaError, TypeError) as exc:
+                    self.error(candidate_path, f"invalid JSON Schema: {exc}")
         for key in ("version", "name", "gates", "never", "registry"):
             if key not in config:
                 self.error(config_path, f"required property {key!r} is missing")
@@ -239,12 +314,29 @@ class ScaffoldValidator:
         if not isinstance(registry.get("id_prefixes"), dict) or not registry["id_prefixes"]:
             self.error(config_path, "registry.id_prefixes must be a non-empty object")
 
+    def check_runtime_hook_syntax(self) -> None:
+        hooks = self.root / ".claude/hooks"
+        if hooks.is_dir():
+            for path in sorted(hooks.glob("*.py")):
+                relative = path.relative_to(self.root).as_posix()
+                try:
+                    ast.parse(path.read_text(encoding="utf-8"), filename=relative)
+                except (OSError, SyntaxError) as exc:
+                    self.error(relative, f"hook Python syntax is invalid: {exc}")
+        protocol = self.root / "src/agent_control/hook_protocol.py"
+        if protocol.is_file():
+            source = protocol.read_text(encoding="utf-8")
+            for name in ("stop", "precompact", "session-start", "post-bash"):
+                if f'"{name}"' not in source:
+                    self.error("src/agent_control/hook_protocol.py", f"hook protocol {name!r} is not registered")
+
     def validate(self) -> list[str]:
         self.check_required_files()
         self.check_settings()
         self.check_agents()
         self.check_skill()
         self.check_qe_config()
+        self.check_runtime_hook_syntax()
         return sorted(set(self.errors))
 
 
