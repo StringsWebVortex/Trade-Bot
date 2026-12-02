@@ -255,9 +255,17 @@ class ScaffoldValidator:
 
         command = instances.get("config/command_policy.json", {})
         observation = instances.get("config/observation_boundary.json", {})
-        route = command.get("github_route", {}) if isinstance(command, dict) else {}
-        obs_route = observation.get("github_only_route", {}) if isinstance(observation, dict) else {}
-        repository = route.get("repository") if isinstance(route, dict) else None
+        if not isinstance(command, dict):
+            command = {}
+        if not isinstance(observation, dict):
+            observation = {}
+        route = command.get("github_route", {})
+        obs_route = observation.get("github_only_route", {})
+        if not isinstance(route, dict):
+            route = {}
+        if not isinstance(obs_route, dict):
+            obs_route = {}
+        repository = route.get("repository")
         if repository != "StringsWebVortex/Trade-Bot" or obs_route.get("repository") != repository:
             self.error("config", "command and observation policies must authorize only StringsWebVortex/Trade-Bot")
         if command.get("enforcement") != "block":
@@ -271,14 +279,21 @@ class ScaffoldValidator:
         if observation.get("max_read_lines", 0) > 80:
             self.error("config/observation_boundary.json", "native read limit must remain capped at 80 lines")
         paths = observation.get("protected_boundary_paths", [])
+        if not isinstance(paths, list):
+            paths = []
         for required in ("CODEOWNERS", ".claude/settings.json", "config/command_policy.json",
                          "config/observation_boundary.json", ".github/workflows", "src/agent_control"):
             if required not in paths:
                 self.error("config/observation_boundary.json", f"protected path {required!r} is missing")
         patterns = observation.get("mcp_read_tool_patterns", [])
+        if not isinstance(patterns, list):
+            patterns = []
         if not any(isinstance(item, str) and item == "get_file_contents$" for item in patterns):
             self.error("config/observation_boundary.json", "bounded GitHub file-read tool pattern is missing")
-        allowed = command.get("ci_log_access", {}).get("allowed_patterns", [])
+        ci_access = command.get("ci_log_access", {})
+        allowed = ci_access.get("allowed_patterns", []) if isinstance(ci_access, dict) else []
+        if not isinstance(allowed, list):
+            allowed = []
         expected = r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$"
         if expected not in allowed:
             self.error("config/command_policy.json", "only the exact prfail command may retrieve CI diagnostics")
