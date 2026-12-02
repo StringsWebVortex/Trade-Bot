@@ -290,7 +290,7 @@ class ScaffoldValidator:
 
         required_tool_hooks = (
             ("mcp__github__create_or_update_file", "post_edit_check.sh"),
-            ("mcp__github__create_or_update_file", "quality_gate.py"),
+            ("*", "quality_gate.py"),
         )
         for matcher_name, script in required_tool_hooks:
             wired = any(
@@ -303,7 +303,8 @@ class ScaffoldValidator:
                 for entry in hooks.get("PostToolUse", [])
             )
             if not wired:
-                self.error(f"{relative}:hooks.PostToolUse", f"{matcher_name} hook for {script} is required")
+                qualifier = "universal " if matcher_name == "*" else ""
+                self.error(f"{relative}:hooks.PostToolUse", f"required {qualifier}hook for {script} is not registered")
 
         permissions = settings.get("permissions")
         if not isinstance(permissions, dict):
@@ -506,10 +507,10 @@ class ScaffoldValidator:
         allowed_branch_bases = config.get("allowed_branch_bases")
         allowed_pr_bases = config.get("allowed_pull_request_bases")
         stack_base = "claude/project-thread-96rsrm"
-        if not isinstance(allowed_branch_bases, list) or not all(isinstance(item, str) for item in allowed_branch_bases) or set(allowed_branch_bases) != {"main", stack_base}:
-            self.error(relative, "branch creation must permit main and the active PR559 stack base")
-        if not isinstance(allowed_pr_bases, list) or not all(isinstance(item, str) for item in allowed_pr_bases) or set(allowed_pr_bases) != {"main", stack_base}:
-            self.error(relative, "PR creation must permit main and the active PR559 stack base")
+        if not isinstance(allowed_branch_bases, list) or not all(isinstance(item, str) for item in allowed_branch_bases) or set(allowed_branch_bases) != {"main", stack_base, "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair"}:
+            self.error(relative, "branch creation must permit main, the PR559 stack base, and approved scaffold stack branches")
+        if not isinstance(allowed_pr_bases, list) or not all(isinstance(item, str) for item in allowed_pr_bases) or set(allowed_pr_bases) != {"main", stack_base, "codex/agent-scaffold-e2e-hardening"}:
+            self.error(relative, "PR creation must permit main, the PR559 stack base, and the PR565 hardening branch")
         raw_protected = config.get("protected_boundary_paths")
         if not isinstance(raw_protected, list) or not all(isinstance(item, str) for item in raw_protected):
             self.error(relative, "protected_boundary_paths must be a list of strings")
