@@ -347,8 +347,8 @@ Review.
             {
                 "enabled": True,
                 "max_read_lines": 80,
-                "allowed_branch_bases": ["main", "claude/project-thread-96rsrm"],
-                "allowed_pull_request_bases": ["main", "claude/project-thread-96rsrm"],
+                "allowed_branch_bases": ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair"],
+                "allowed_pull_request_bases": ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening"],
                 "github_only_route": {
                     "enabled": True,
                     "unknown_tool_policy": "deny",
