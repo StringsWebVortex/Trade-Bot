@@ -299,3 +299,10 @@ def test_config_carries_single_universal_policy():
     assert config["github_only_route"]["enabled"] is True
     assert config["github_only_route"]["unknown_tool_policy"] == "deny"
     assert config["github_only_route"]["repository"] == "StringsWebVortex/Trade-Bot"
+    assert set(config["allowed_branch_bases"]) == {
+        "main", "claude/project-thread-96rsrm",
+        "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair",
+    }
+    assert set(config["allowed_pull_request_bases"]) == {
+        "main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening",
+    }
