@@ -195,7 +195,7 @@ VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset({
                             ],
                         },
                         {
-                            "matcher": "*",
+                            "matcher": "mcp__github__create_or_update_file",
                             "hooks": [
                                 {
                                     "type": "command",
