@@ -357,6 +357,12 @@ def _deny(reason: str) -> dict[str, str]:
     return {"permissionDecision": "deny", "permissionDecisionReason": reason}
 
 
+def _enforcement(policy: dict[str, Any]) -> str:
+    """Only repository-owned block/warn modes are recognized; environment overrides are ignored."""
+    value = policy.get("enforcement", "block")
+    return value if value in {"block", "warn"} else "block"
+
+
 def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bool) -> dict[str, Any]:
     repo_reason = _repo_violation(tool_input)
     if base_tool == "search_code" and not _repo_name(tool_input):
@@ -507,9 +513,6 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         return _GITHUB_ONLY
     if _IMPORT_ERROR:
         return _IMPORT_ERROR
-    protected = _protected_boundary_violation(event)
-    if protected:
-        return protected
     read_reason = _read_boundary_violation(event)
     if read_reason:
         return read_reason
@@ -519,6 +522,9 @@ def _github_route_violation(event: dict[str, Any]) -> str:
             decision = _route_task(tool_input)
             return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
         if tool_name == "Bash":
+            protected = _protected_boundary_violation(event)
+            if protected:
+                return protected
             policy = _load_policy()
             decision = _route_bash(tool_input, policy)
             if decision["permissionDecision"] == "allow":
@@ -536,7 +542,11 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         return ghc.DENIED_TOOLS[base_tool]
     if _CI_TOOL_RE.search(base_tool) or base_tool in {"get_workflow_run_logs", "list_workflow_run_artifacts"}:
         return _get_ci_verdict(_extract_pr_hint(tool_input))
-    decision = _route_github_tool(base_tool, tool_input, strict=False)
+    if base_tool == "create_or_update_file":
+        protected = _protected_boundary_violation(event)
+        if protected:
+            return protected
+    decision = _route_github_tool(base_tool, tool_input, strict=True)
     return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
 
 
@@ -545,9 +555,12 @@ def _violations(event: dict[str, Any], policy: dict[str, Any]) -> list[str]:
     read_reason = _read_boundary_violation(event)
     if read_reason:
         violations.append(read_reason)
-    protected = _protected_boundary_violation(event)
-    if protected:
-        violations.append(protected)
+    tool_name = str(event.get("tool_name", ""))
+    namespace, base_tool = _normal_tool(tool_name)
+    if tool_name == "Bash" or (namespace == "github" and base_tool == "create_or_update_file"):
+        protected = _protected_boundary_violation(event)
+        if protected:
+            violations.append(protected)
     if event.get("tool_name") == "Bash":
         command = (event.get("tool_input") or {}).get("command", "")
         local_reason = _local_check_violation(command, policy)
@@ -574,12 +587,16 @@ def main() -> None:
         else:
             policy = _load_policy()
             event = {"tool_name": tool_name, "tool_input": tool_input}
-            protected = _protected_boundary_violation(event)
+            namespace, base_tool = _normal_tool(tool_name)
+            protected = (
+                _protected_boundary_violation(event)
+                if tool_name == "Bash" or (namespace == "github" and base_tool == "create_or_update_file")
+                else ""
+            )
             read_reason = _read_boundary_violation(event)
             if protected or read_reason:
                 decision = {"permissionDecision": "deny", "permissionDecisionReason": protected or read_reason}
             else:
-                namespace, base_tool = _normal_tool(tool_name)
                 if namespace == "native" and tool_name in _SAFE_NATIVE_TOOLS:
                     decision = _route_task(tool_input)
                 elif namespace == "native" and tool_name == "Bash":
