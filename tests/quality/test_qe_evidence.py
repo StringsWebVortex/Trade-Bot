@@ -87,3 +87,44 @@ def test_schema_invalid_registry_fails(tmp_path):
     report = qe_evidence.audit(root, "config/registry.json", "config/registry.schema.json")
     assert report["passed"] is False
     assert "SCHEMA_INVALID" in {item["code"] for item in report["findings"]}
+
+
+def test_overlay_entries_are_included_in_audit(tmp_path):
+    root = _fixture(tmp_path, [_entry("RISK-001")])
+    overlay = root / "config/registry.d"
+    overlay.mkdir()
+    (overlay / "RISK-002.json").write_text(json.dumps(_entry("RISK-002")), encoding="utf-8")
+    report = qe_evidence.audit(root, "config/registry.json", "config/registry.schema.json")
+    assert report["passed"] is True
+    assert report["entry_count"] == 2
+
+
+def test_duplicate_id_across_base_and_overlay_is_reported(tmp_path):
+    root = _fixture(tmp_path, [_entry("RISK-001")])
+    overlay = root / "config/registry.d"
+    overlay.mkdir()
+    (overlay / "RISK-001.json").write_text(json.dumps(_entry("RISK-001")), encoding="utf-8")
+    report = qe_evidence.audit(root, "config/registry.json", "config/registry.schema.json")
+    assert "DUPLICATE_ID" in {item["code"] for item in report["findings"]}
+
+
+def test_overlay_filename_must_match_entry_id(tmp_path):
+    root = _fixture(tmp_path, [])
+    overlay = root / "config/registry.d"
+    overlay.mkdir()
+    (overlay / "RISK-002.json").write_text(json.dumps(_entry("RISK-003")), encoding="utf-8")
+    report = qe_evidence.audit(root, "config/registry.json", "config/registry.schema.json")
+    assert report["passed"] is False
+    assert "REGISTRY_INPUT_ERROR" in {item["code"] for item in report["findings"]}
+
+
+def test_overlay_symlinks_are_rejected(tmp_path):
+    root = _fixture(tmp_path, [])
+    overlay = root / "config/registry.d"
+    overlay.mkdir()
+    outside = tmp_path.parent / "RISK-004.json"
+    outside.write_text(json.dumps(_entry("RISK-004")), encoding="utf-8")
+    (overlay / "RISK-004.json").symlink_to(outside)
+    report = qe_evidence.audit(root, "config/registry.json", "config/registry.schema.json")
+    assert report["passed"] is False
+    assert "REGISTRY_INPUT_ERROR" in {item["code"] for item in report["findings"]}
