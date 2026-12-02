@@ -493,7 +493,7 @@ def test_prfail_repository_accepts_matching_github_environment(tmp_path: Path, m
 
 
 def test_prfail_repository_rejects_environment_scope_mismatch(tmp_path: Path, monkeypatch) -> None:
-    _repo_scope_fixture(tmp_path)
+    _repo_scope_fixture(tmp_path, monkeypatch)
     monkeypatch.setenv("GITHUB_REPOSITORY", "zulqarnain106612-cpu/Trade-Bot")
     with pytest.raises(DiagnosticError, match="does not match the repository policy"):
         ci_diagnostics._repo_slug()
