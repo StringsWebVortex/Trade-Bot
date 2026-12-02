@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-VALIDATOR = REPO / ".claude" / "skills" / "crypto-architect" / "scripts" / "validate_arch.py"
+VALIDATOR = REPO / "scripts" / "architecture" / "validate_arch.py"
 SCAN_DIR = REPO / "src"
 
 # Scoped markers in src/ today: engine_backtest LAW9 (offline holdout metric)
