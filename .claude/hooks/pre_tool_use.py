@@ -323,28 +323,36 @@ def _route_write(tool_input: dict) -> dict:
 
     store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
     blob = store.get(path, branch)
-    if tool_input.get("sha") and blob is None and not content.startswith(ghc.DELTA_SENTINEL):
-        return {"permissionDecision": "deny", "permissionDecisionReason": f"sha was supplied for '{path}' but it was never fetched via get_file_contents — fetch it first."}
+    supplied_sha = tool_input.get("sha")
+
+    if blob is None:
+        if supplied_sha:
+            return {"permissionDecision": "deny", "permissionDecisionReason": f"sha was supplied for '{path}' but its base body and SHA were never fetched — use get_file_contents first."}
+        if content.startswith(ghc.DELTA_SENTINEL):
+            return {"permissionDecision": "deny", "permissionDecisionReason": f"delta patch requires a fetched body and SHA for '{path}' on '{branch}' — use get_file_contents first."}
+        # No base SHA means this is a create-only request; GitHub rejects it if the path already exists.
+        return {"permissionDecision": "allow"}
+
+    base_sha = blob.get("sha")
+    if not isinstance(base_sha, str) or not base_sha:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "fetched file body has no GitHub SHA; refusing an update"}
+    if not isinstance(supplied_sha, str) or not supplied_sha:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "existing file updates require the exact SHA returned by the bounded GitHub read"}
+    if supplied_sha != base_sha:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "stale file SHA; fetch the file again before writing"}
 
     if content.startswith(ghc.DELTA_SENTINEL):
-        if blob is None:
-            return {"permissionDecision": "deny", "permissionDecisionReason": f"delta patch requires a fetched body for '{path}' on '{branch}' — use get_file_contents first."}
-        if tool_input.get("sha") and blob.get("sha") and tool_input["sha"] != blob["sha"]:
-            return {"permissionDecision": "deny", "permissionDecisionReason": "stale file SHA; fetch the file again before applying a delta"}
         result = ghc.apply_delta(blob["body"], content)
         if not result.ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": result.reason}
         ok, reason = ghc.write_within_budget(blob["body"], result.content)
         if not ok:
             return {"permissionDecision": "deny", "permissionDecisionReason": reason}
-        return {"permissionDecision": "allow", "updatedInput": {**tool_input, "content": result.content, "sha": blob["sha"]}}
+        return {"permissionDecision": "allow", "updatedInput": {**tool_input, "content": result.content, "sha": base_sha}}
 
-    if blob is not None:
-        if tool_input.get("sha") and blob.get("sha") and tool_input["sha"] != blob["sha"]:
-            return {"permissionDecision": "deny", "permissionDecisionReason": "stale file SHA; fetch the file again before writing"}
-        ok, reason = ghc.write_within_budget(blob["body"], content)
-        if not ok:
-            return {"permissionDecision": "deny", "permissionDecisionReason": reason}
+    ok, reason = ghc.write_within_budget(blob["body"], content)
+    if not ok:
+        return {"permissionDecision": "deny", "permissionDecisionReason": reason}
     return {"permissionDecision": "allow"}
 
 
