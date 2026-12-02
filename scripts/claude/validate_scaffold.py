@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Validate structural contracts for the repository's Claude Code scaffold.
+"""Validate structural contracts and JSON Schemas for the Claude Code scaffold.
 
-This command is read-only and uses only the Python standard library. It never
-executes commands declared in Claude settings or QE configuration.
+This command is read-only. It never executes commands declared in Claude settings
+or QE configuration.
 """
 from __future__ import annotations
 
@@ -368,10 +368,11 @@ class ScaffoldValidator:
                 if candidate_schema is None:
                     continue
                 try:
-                    jsonschema.Draft7Validator.check_schema(candidate_schema)
+                    validator_class = jsonschema.validators.validator_for(candidate_schema)
+                    validator_class.check_schema(candidate_schema)
                     if candidate is not None:
                         errors = sorted(
-                            jsonschema.Draft7Validator(candidate_schema).iter_errors(candidate),
+                            validator_class(candidate_schema).iter_errors(candidate),
                             key=lambda error: (list(error.path), error.message),
                         )
                         for error in errors:
