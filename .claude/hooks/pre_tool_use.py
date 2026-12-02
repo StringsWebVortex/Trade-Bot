@@ -118,8 +118,11 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
     if isinstance(url, str) and url.strip():
         try:
             parsed = urlsplit(url)
+            port = parsed.port
         except ValueError:
             return "GitHub MCP URL is malformed; an exact repository target is required."
+        if parsed.scheme.lower() != "https" or parsed.username or parsed.password or port is not None:
+            return "GitHub MCP URL must use HTTPS without credentials or a non-default port."
         host = (parsed.hostname or "").lower()
         parts = [part for part in parsed.path.split("/") if part]
         if host == "api.github.com":
@@ -272,6 +275,17 @@ def _patch_command_violation(command: str) -> str:
     return ""
 
 
+def _safe_repository_path(value: Any) -> str:
+    """Accept only unambiguous POSIX repository-relative paths."""
+    if not isinstance(value, str) or not value or value != value.strip() or "\\" in value:
+        return ""
+    if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
+        return ""
+    if any(part in {"", ".", ".."} for part in value.split("/")):
+        return ""
+    return value
+
+
 def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
     repo_reason = _repo_violation(tool_input)
     if repo_reason:
@@ -281,8 +295,8 @@ def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
         return {"permissionDecision": "deny", "permissionDecisionReason": "A named feature branch is required; 'branch' must be supplied."}
     if branch != branch.strip() or branch.startswith(("refs/", "origin/")) or branch in {"main", "master"}:
         return {"permissionDecision": "deny", "permissionDecisionReason": "Writes to main/master are denied; use a feature branch."}
-    path = _normal_path(tool_input.get("path"))
-    if not path or path.startswith("/") or ".." in path.split("/"):
+    path = _safe_repository_path(tool_input.get("path"))
+    if not path:
         return {"permissionDecision": "deny", "permissionDecisionReason": "Write path must be a safe repository-relative file path."}
     protected = _protected_boundary_violation({"tool_name": "mcp__github__create_or_update_file", "tool_input": {"path": path}})
     if protected:
@@ -352,9 +366,9 @@ def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bo
             if targets[0] == "tb_anchor" and (not isinstance(target, str) or not target.strip()):
                 return {"permissionDecision": "deny", "permissionDecisionReason": "tb_anchor must be a non-empty unique anchor."}
         if strict:
-            path = _normal_path(tool_input.get("path"))
+            path = _safe_repository_path(tool_input.get("path"))
             ref = tool_input.get("ref") or tool_input.get("branch")
-            if not path or Path(path).is_absolute() or ".." in Path(path).parts or not isinstance(ref, str) or not ref.strip():
+            if not path or not isinstance(ref, str) or not ref.strip():
                 return {"permissionDecision": "deny", "permissionDecisionReason": "A safe repository-relative path and explicit ref are required for a bounded read."}
             try:
                 target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "read_targets")

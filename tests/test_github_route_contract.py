@@ -521,3 +521,34 @@ def test_anchor_read_rejects_an_absent_anchor() -> None:
     block, problem = ghc.slice_to_target("alpha\nbeta\n", {"tb_anchor": "missing"})
     assert block == ""
     assert "not present" in problem
+
+
+def test_file_routes_reject_windows_and_ambiguous_paths() -> None:
+    for path in ("C:/outside.py", "C:\\outside.py", "/outside.py", "../outside.py", "src//bad.py", "src/./bad.py"):
+        decision = decide(
+            "mcp__github__create_or_update_file",
+            {**REPO, "path": path, "branch": "codex/agent-scaffold-end2end-verified", "content": "x", "message": "write"},
+        )
+        assert decision["permissionDecision"] == "deny"
+
+
+def test_bounded_reads_reject_windows_absolute_paths() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {**REPO, "path": "C:/outside.py", "ref": "main", "tb_lines": "1-2"},
+    )
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_github_file_urls_must_use_https() -> None:
+    decision = decide(
+        "mcp__github__get_file_contents",
+        {
+            **REPO,
+            "path": "README.md",
+            "ref": "main",
+            "tb_lines": "1-2",
+            "url": "http://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/README.md",
+        },
+    )
+    assert decision["permissionDecision"] == "deny"
