@@ -217,6 +217,20 @@ def _local_check_violation(command: str, policy: dict) -> str:
     return ""
 
 
+def _git_command_violation(tool_input: dict) -> str:
+    command = str(tool_input.get("command", ""))
+    if not re.search(r"(^|[;&|\\s])git(?:\\s|$)", command):
+        return ""
+    try:
+        from agent_control.hooks import git_guard
+        reason = git_guard({"cwd": str(ROOT), "tool_input": tool_input})
+    except Exception:
+        return "GitHub-only boundary: Git authorization guard failed closed."
+    if reason:
+        return f"GitHub-only boundary: {reason}"
+    return "GitHub-only boundary: local Git commands are disabled; use the contracted GitHub MCP operations."
+
+
 def _route_bash(tool_input: dict) -> dict:
     command = tool_input.get("command", "")
     if not isinstance(command, str):
@@ -235,6 +249,9 @@ def _route_bash(tool_input: dict) -> dict:
         }
     if _is_bash_ci_route(command):
         return {"permissionDecision": "deny", "permissionDecisionReason": CI_LOG_REFUSAL}
+    git_problem = _git_command_violation(tool_input)
+    if git_problem:
+        return {"permissionDecision": "deny", "permissionDecisionReason": git_problem}
     local_problem = _local_check_violation(command, _policy())
     if local_problem or re.search(r"\bscripts/problems\b", command):
         return {"permissionDecision": "deny", "permissionDecisionReason": local_problem or LOCAL_CHECK_REFUSAL}
