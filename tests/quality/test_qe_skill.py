@@ -281,6 +281,20 @@ class TestTheScaffolderRefusesIncoherentEntries:
         assert entry["kind"] == "regression"  # derived from the prefix, not passed in
         assert "verification" not in entry
 
+    def test_invalid_registry_id_is_refused(self):
+        result = self._run(
+            *self.BASE,
+            "--id",
+            "REG/unsafe",
+            "--status",
+            "planned",
+            "--planned-in",
+            "PR-001",
+            "--dry-run",
+        )
+        assert result.returncode == 1
+        assert "invalid registry ID" in result.stderr
+
     def test_verified_without_a_test_is_refused(self):
         result = self._run(*self.BASE, "--prefix", "REG-", "--status", "verified", "--dry-run")
         assert result.returncode != 0
