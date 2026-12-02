@@ -38,6 +38,8 @@ Agents must follow their frontmatter tool allowlists. Do not delegate write perm
 ## Quality engineering
 
 - Follow .claude/skills/quality-engineering/SKILL.md and its schemas.
+- Create plans under docs/quality/change-plans; CI runs .claude/skills/quality-engineering/scripts/qe_gate.py --json and blocks material PR changes without a changed, schema-valid plan.
+- The blocking QE gates validate merged registry overlays, traceability, requirement semantics, and cross-branch ID collisions.
 - Every material change must have a valid change plan, traceable requirement, implementation evidence, and verification evidence in the quality registry.
 - Do not invent test results or mark a requirement complete before CI evidence exists.
 - Preserve existing requirement IDs and evidence history. Add new requirements through the documented QE workflow.
