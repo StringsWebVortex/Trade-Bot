@@ -165,7 +165,8 @@ class ScaffoldValidator:
         else:
             denied = set(permissions.get("deny", []))
             allowed = set(permissions.get("allow", []))
-            for name in ("Read", "Write", "Edit", "Glob", "Grep", "LS", "WebFetch", "WebSearch",
+            for name in ("Read", "Write", "Edit", "MultiEdit", "NotebookRead", "NotebookEdit",
+                         "Glob", "Grep", "LS", "PowerShell", "Monitor", "WebFetch", "WebSearch",
                          "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity"):
                 if name not in denied:
                     self.error(".claude/settings.json:permissions.deny", f"required denial {name!r} is missing")
@@ -175,6 +176,23 @@ class ScaffoldValidator:
                          "mcp__github__create_pull_request", "mcp__github__pull_request_read"):
                 if name not in allowed:
                     self.error(".claude/settings.json:permissions.allow", f"required allow rule {name!r} is missing")
+        for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
+            entries = hooks.get(event, [])
+            if not isinstance(entries, list) or not any(
+                isinstance(entry, dict) and entry.get("matcher") == "*" for entry in entries
+            ):
+                self.error(f".claude/settings.json:hooks.{event}", "universal observation/enforcement matcher '*' is required")
+        post_entries = hooks.get("PostToolUse", [])
+        if not any(
+            isinstance(entry, dict)
+            and "mcp__github__create_or_update_file" in str(entry.get("matcher", ""))
+            and any(
+                isinstance(item, dict) and "quality_gate.py" in str(item.get("command", ""))
+                for item in entry.get("hooks", [])
+            )
+            for entry in post_entries
+        ):
+            self.error(".claude/settings.json:hooks.PostToolUse", "remote GitHub writes must trigger quality_gate.py")
         for event, matchers in hooks.items():
             location = f".claude/settings.json:hooks.{event}"
             if not isinstance(matchers, list) or not matchers:
@@ -291,6 +309,11 @@ class ScaffoldValidator:
             }
             for tool in sorted(tools - allowed_tools):
                 self.error(relative, f"agent tool {tool!r} is outside the GitHub-only allowlist")
+            settings = self.read_json(".claude/settings.json") or {}
+            permissions = settings.get("permissions", {}) if isinstance(settings, dict) else {}
+            configured_allow = set(permissions.get("allow", [])) if isinstance(permissions, dict) else set()
+            for tool in sorted(item for item in tools if item.startswith("mcp__") and item not in configured_allow):
+                self.error(relative, f"agent GitHub tool {tool!r} is not enabled in settings permissions")
             write_tools = {"mcp__github__create_or_update_file", "mcp__github__create_branch"}
             read_only = {"explorer", "auditor", "async-security-reviewer", "test-runner", "context-gatherer", "reviewer"}
             if name in read_only and tools & write_tools:
