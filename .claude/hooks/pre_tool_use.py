@@ -296,8 +296,10 @@ def _route_get_file_contents(tool_input: dict) -> dict:
     target = {key: tool_input[key] for key in tb_keys}
     path = tool_input.get("path", "")
     branch = tool_input.get("ref") or tool_input.get("branch") or "main"
-    if not isinstance(path, str) or not path or Path(path).is_absolute() or ".." in Path(path).parts:
-        return {"permissionDecision": "deny", "permissionDecisionReason": "read path must be repository-relative"}
+    if not isinstance(path, str) or not path or len(path) > 1024 or Path(path).is_absolute() or ".." in Path(path).parts:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "read path must be repository-relative and at most 1024 characters"}
+    if not isinstance(branch, str) or not branch.strip() or len(branch) > 255:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "read ref must be a non-empty branch or commit reference"}
     # Persist the target before stripping private hook fields from the MCP call.
     try:
         target_store = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets")
