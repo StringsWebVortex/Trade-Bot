@@ -255,7 +255,7 @@ class TestEmergencyFlatten:
         return executor
 
     def _place(self, executor, direction: int):
-        from test_live_executor_coverage import _kelly
+        from tests.test_live_executor_coverage import _kelly
 
         return asyncio.run(
             executor._place_and_record(
