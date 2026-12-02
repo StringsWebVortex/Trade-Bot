@@ -229,6 +229,7 @@ def test_route_gate_allows_only_scoped_github_operations():
                     "repo": "Trade-Bot",
                     "path": "CLAUDE.md",
                     "ref": "main",
+                    "tb_lines": "1-80",
                 },
             }
         )
