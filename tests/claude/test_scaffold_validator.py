@@ -193,7 +193,7 @@ def test_missing_hook_target_is_reported(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     (tmp_path / ".claude/hooks/post_edit_check.sh").unlink()
     errors = ScaffoldValidator(tmp_path).validate()
-    assert any("post_edit_check.sh" in item and "does not exist" in item for item in errors)
+    assert any("post_edit_check.sh" in item and "missing" in item for item in errors)
 
 
 def test_invalid_settings_json_is_reported(tmp_path: Path) -> None:
