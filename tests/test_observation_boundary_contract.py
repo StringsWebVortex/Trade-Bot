@@ -178,6 +178,9 @@ def test_boundary_error_withholds_raw_output(monkeypatch):
     replacement = json.loads(output.getvalue())["hookSpecificOutput"]["updatedToolOutput"]
     assert "SECRET_RAW" not in replacement
     assert "observation withheld" in replacement
+    specific = json.loads(output.getvalue())["hookSpecificOutput"]
+    assert specific["hookEventName"] == "PostToolUse"
+    assert set(specific).issubset({"hookEventName", "updatedToolOutput", "additionalContext"})
 
 
 def test_default_deny_route_gate_is_code_owned_and_independent_of_policy_mode():
