@@ -32,7 +32,7 @@ asyncio_mode = "auto"
 # value, and an implicit fixture loop scope is how a fixture ends up
 # holding a loop a later test has already closed.
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra --strict-markers --strict-config --cov --cov-branch --cov-report=term-missing --cov-fail-under=99"
+addopts = "-ra --strict-markers --strict-config --cov --cov-branch --cov-report=term-missing --cov-fail-under=99.01"
 # REG-1707: an exception raised where nobody can catch it (a transport's
 # __del__ after its event loop closed, say) fails the test that leaked it,
 # instead of printing "Event loop is closed" under a passing run.
@@ -50,7 +50,7 @@ branch = true
 source = ["src", "kg", "rag_mongo", "orchestrator", "common", "tools", "review"]
 
 [tool.coverage.report]
-fail_under = 99
+fail_under = 99.01
 # Two decimal places, so fail_under is compared against the real number.
 # At the default precision of 0, coverage rounds before the comparison and
 # 98.97% passes a gate that says 99 -- pytest-cov even prints "FAIL Required
