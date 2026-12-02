@@ -44,7 +44,7 @@ Stack: async Python (FastAPI) backend + React (Vite) JavaScript frontend.
 
 ## Quality Engineering
 
-- The active QE configuration is .claude/skills/quality-engineering/qe.config.json.
+- The active QE configuration is .claude/skills/quality-engineering/qe.config.json; the registered gate runner is .claude/skills/quality-engineering/scripts/qe_gate.py.
 - The PostToolUse quality hook verifies the exact repository, feature branch, file path, and returned remote commit SHA; it does not execute local quality gates. The required CI workflow runs qe_gate.py --json and all blocking QE gates against the actual remote branch.
 - The blocking scaffold-contract gate validates active settings, all specialist agents, hook lifecycle wiring, GitHub tool inventory totality, protected paths, and CI workflow wiring.
 - CI remains authoritative for tests, lint, types, coverage, architecture, and frontend build/test results.
