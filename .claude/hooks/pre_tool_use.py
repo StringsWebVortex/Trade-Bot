@@ -206,6 +206,16 @@ def _route_ci_tool(base_tool: str, tool_input: dict) -> dict:
     }
 
 
+def _local_check_violation(command: str, policy: dict) -> str:
+    if not COMMAND_SCHEMA_AVAILABLE:
+        return "Local checks are disabled because the shared command policy could not be loaded."
+    if command.strip() == "git status --short":
+        return ""
+    if is_local_check_execution(command):
+        return LOCAL_CHECK_REFUSAL
+    return ""
+
+
 def _route_bash(tool_input: dict) -> dict:
     command = tool_input.get("command", "")
     if not isinstance(command, str):
@@ -224,8 +234,9 @@ def _route_bash(tool_input: dict) -> dict:
         }
     if _is_bash_ci_route(command):
         return {"permissionDecision": "deny", "permissionDecisionReason": CI_LOG_REFUSAL}
-    if is_local_check_execution(command) or re.search(r"\bscripts/problems\b", command):
-        return {"permissionDecision": "deny", "permissionDecisionReason": LOCAL_CHECK_REFUSAL}
+    local_problem = _local_check_violation(command, _policy())
+    if local_problem or re.search(r"\bscripts/problems\b", command):
+        return {"permissionDecision": "deny", "permissionDecisionReason": local_problem or LOCAL_CHECK_REFUSAL}
     return {
         "permissionDecision": "deny",
         "permissionDecisionReason": "GitHub-only boundary: Bash is denied; use contracted GitHub MCP operations or ./scripts/prfail --pr <PR_NUMBER>.",
@@ -377,6 +388,13 @@ def _github_route_violation(event: dict) -> str:
         repo_problem = _repo_violation(tool_input)
         if repo_problem:
             return repo_problem
+    if base_tool == "get_file_contents":
+        if any(isinstance(value, str) and ghc._is_ci_url(value) for value in tool_input.values()):
+            return str(_route_get_file_contents(tool_input).get("permissionDecisionReason", "CI URL detected in read request."))
+        if any(isinstance(value, str) and _PR_COMMENT_RE.search(value) for value in tool_input.values()):
+            return "Arbitrary PR-comment reads are denied."
+        if not any(key in tool_input for key in ("tb_lines", "tb_anchor")):
+            return ""
     routes = {
         "get_file_contents": _route_get_file_contents,
         "search_code": _route_search_code,
