@@ -147,7 +147,7 @@ def test_full_tick_keeps_horizon_veto_inside_existing_executor_path(
     """A fused decision can veto an engine-approved signal, never originate one."""
     from unittest.mock import AsyncMock, MagicMock, patch
 
-    from test_orchestrator_coverage import _make_executor, _make_orch, _make_storage
+    from tests.test_orchestrator_coverage import _make_executor, _make_orch, _make_storage
 
     from src.risk.kelly import KellyResult
 
@@ -210,7 +210,7 @@ def test_full_tick_keeps_horizon_veto_inside_existing_executor_path(
 def test_full_tick_cannot_override_a_preexisting_signal_engine_risk_veto(monkeypatch) -> None:
     from unittest.mock import AsyncMock, MagicMock, patch
 
-    from test_orchestrator_coverage import _make_executor, _make_orch, _make_storage
+    from tests.test_orchestrator_coverage import _make_executor, _make_orch, _make_storage
 
     from src.engine.signal_engine import SignalResult
 
