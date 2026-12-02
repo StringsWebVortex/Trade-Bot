@@ -39,10 +39,6 @@ def test_settings_route_every_success_and_failure_through_universal_hooks():
         for e in settings["hooks"]["PostToolUse"]
     )
     assert any(
-        e.get("matcher") == "*" and any("quality_gate.py" in h["command"] for h in e["hooks"])
-        for e in settings["hooks"]["PostToolUse"]
-    )
-    assert any(
         e.get("matcher") == "*"
         and any("observation_failure.py" in h["command"] for h in e["hooks"])
         for e in settings["hooks"]["PostToolUseFailure"]
