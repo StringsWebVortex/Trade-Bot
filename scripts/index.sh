@@ -25,6 +25,7 @@ have rg || { echo "ERROR: ripgrep (rg) is required. Install with: apt install ri
 BRANCH=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 COMMIT=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")
 TIMESTAMP=$(date -u "+%Y-%m-%dT%H:%M:%SZ")
+TRACKED_FILE_COUNT=$(git -C "$ROOT" ls-files | wc -l | tr -d ' ')
 
 {
 # ─────────────────────────────────────────────────────────────
@@ -42,7 +43,7 @@ Agents: grep section headers or read by line range; never read the whole file.
 - Branch: $BRANCH
 - Commit: $COMMIT
 - Deep reference: \`codebase-analysis-docs/CODEBASE_KNOWLEDGE.md\` (manual, architecture-level)
-- File inventory: \`codebase-analysis-docs/FILE_INDEX.md\` (SHA8, 1315 tracked paths)
+- File inventory: \`codebase-analysis-docs/FILE_INDEX.md\` (SHA8, $TRACKED_FILE_COUNT tracked paths)
 - API detail: \`codebase-analysis-docs/API_REFERENCE.md\`
 - Chunk ranges: \`codebase-analysis-docs/CHUNK_INDEX.md\`
 
@@ -154,32 +155,13 @@ done 2>/dev/null | sort | head -150 || true
 echo ""
 
 # ─────────────────────────────────────────────────────────────
-# KNOWN FAILURES — from latest audit logs
+# CI VERIFICATION
 # ─────────────────────────────────────────────────────────────
-echo "## Known Failures"
-echo ""
-
-AUDIT_DIR="$ROOT/audit"
-if [[ -f "$AUDIT_DIR/pytest.txt" ]]; then
-    echo "### pytest (last run)"
-    echo '```'
-    grep -E "^(FAILED|ERROR|ERRORS|short test summary)" "$AUDIT_DIR/pytest.txt" 2>/dev/null | head -40 || echo "(no failures recorded)"
-    echo '```'
-elif [[ -f "$ROOT/codebase-analysis-docs/PHASE_2_SOURCE_AUDIT.md" ]]; then
-    echo "### Pre-existing failures (from PHASE_2_SOURCE_AUDIT.md — rerun audit.sh for current state)"
-    echo ""
-    grep -A2 "fail\|error\|broken\|missing" "$ROOT/codebase-analysis-docs/PHASE_2_SOURCE_AUDIT.md" 2>/dev/null | head -30 || echo "(none found)"
-fi
-
-# Always list CLAUDE.md documented pre-existing failures
 cat <<'EOF'
+## CI Verification
 
-### Documented pre-existing failures (CLAUDE.md)
-
-- mypy: "Duplicate module named 'agent_control'" — `tests/agent_control/__init__.py` vs `scripts/agent_control.py`
-- pytest collection: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` missing
-- frontend: `Workspace.grid.test.jsx` assertion failures
-- CI gates: pyre, Security/SUP gates, CodeQL gate fail on main
+This navigation index does not cache test or workflow verdicts. Use the bounded
+PR report for the current head; never infer current CI status from old audit logs.
 
 EOF
 
@@ -231,13 +213,13 @@ if $CHECK_MODE; then
         echo "FAIL: $OUT does not exist. Run: bash scripts/index.sh" >&2
         exit 1
     fi
-    # Compare ignoring the timestamp line
-    if diff <(grep -v "^- Generated:" "$OUT") <(grep -v "^- Generated:" "$TEMP") >/dev/null 2>&1; then
+    # Branch, commit, and timestamp are volatile metadata, not index content.
+    if diff <(grep -Ev "^- (Generated|Branch|Commit):" "$OUT") <(grep -Ev "^- (Generated|Branch|Commit):" "$TEMP") >/dev/null 2>&1; then
         echo "OK: audit/codebase_index.md is up to date."
         exit 0
     else
         echo "STALE: audit/codebase_index.md differs from a fresh regeneration."
-        echo "Run: bash scripts/index.sh && git add audit/codebase_index.md && git commit -m 'chore: refresh codebase index'"
+        echo "Refresh audit/codebase_index.md on a feature branch and include it in the reviewed pull request."
         exit 1
     fi
 fi
