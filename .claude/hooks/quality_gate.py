@@ -29,7 +29,7 @@ def _extract_commit_sha(value: Any) -> str | None:
             decoded = json.loads(value)
         except (json.JSONDecodeError, TypeError):
             match = re.search(
-                r"""\bcommit(?:_sha)?\s*[:=]\s*["']?([0-9a-fA-F]{40})\b""",
+                r"""\bcommit(?:[_\s-]?sha)?\s*[:=]\s*["']?([0-9a-fA-F]{40})\b""",
                 value,
                 flags=re.IGNORECASE,
             )
