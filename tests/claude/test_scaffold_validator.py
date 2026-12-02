@@ -57,6 +57,28 @@ def valid_tree(root: Path) -> None:
     )
     for relative in files:
         write(root, relative, "# fixture\n")
+    write(
+        root,
+        ".github/workflows/ci.yml",
+        "\n".join(
+            (
+                "merge_group:",
+                "pull_request:",
+                "python-lint:",
+                "python-tests:",
+                "python-coverage-floors:",
+                "architecture:",
+                "frontend:",
+                "CI gate (all jobs green)",
+                "ruff check .",
+                "coverage report -m",
+                "npm test",
+                "npm run test:browser",
+                "npm run build",
+                "qe_gate.py --json",
+            )
+        ),
+    )
 
     owner_policy = """# fixture owner policy
 /.claude/ @owner
@@ -173,7 +195,7 @@ VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset({
                             ],
                         },
                         {
-                            "matcher": "mcp__github__create_or_update_file",
+                            "matcher": "*",
                             "hooks": [
                                 {
                                     "type": "command",
@@ -368,8 +390,8 @@ Review.
             {
                 "enabled": True,
                 "max_read_lines": 80,
-                "allowed_branch_bases": ["main", "claude/project-thread-96rsrm"],
-                "allowed_pull_request_bases": ["main", "claude/project-thread-96rsrm"],
+                "allowed_branch_bases": ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening", "codex/agent-scaffold-verified-repair"],
+                "allowed_pull_request_bases": ["main", "claude/project-thread-96rsrm", "codex/agent-scaffold-e2e-hardening"],
                 "github_only_route": {
                     "enabled": True,
                     "unknown_tool_policy": "deny",
@@ -463,7 +485,7 @@ def test_missing_universal_pretool_registration_is_rejected(tmp_path: Path) -> N
 def test_unresolved_server_tool_is_rejected(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     contract = (tmp_path / ".claude/hooks/_gh_contract.py").read_text()
-    marker = 'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset(\n    {\n'
+    marker = 'VERIFIED_SERVER_TOOLS: frozenset[str] = frozenset({\n'
     assert marker in contract
     contract = contract.replace(marker, marker + '        "new_server_tool",\n', 1)
     write(tmp_path, ".claude/hooks/_gh_contract.py", contract)
