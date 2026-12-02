@@ -1,0 +1,18 @@
+{
+  "source_directories": [
+    "src",
+    "kg",
+    "rag_mongo",
+    "orchestrator",
+    "common",
+    "tools",
+    "review",
+    "tests"
+  ],
+  "search_path": [
+    ".",
+    "tests",
+    ".claude/skills/quality-engineering/scripts"
+  ],
+  "python_version": "3.11"
+}
