@@ -8,6 +8,7 @@ Decides:
 from importlib import util
 from pathlib import Path
 import os
+import sys
 import pytest
 
 ROOT = Path(__file__).parents[1]
@@ -22,6 +23,7 @@ def load_contract():
     spec = util.spec_from_file_location("github_route_contract_tests", CONTRACT_PATH)
     module = util.module_from_spec(spec)
     assert spec.loader is not None
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
