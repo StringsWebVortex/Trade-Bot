@@ -105,3 +105,29 @@ def test_hook_has_no_local_quality_execution_path():
     assert "subprocess" not in source
     assert "qe_gate.py" not in source
     assert "_run_quality_gate" not in source
+
+
+def test_json_string_response_extracts_commit_sha(monkeypatch):
+    sha = "d" * 40
+    _, output = invoke(monkeypatch, write_payload(response=json.dumps({"commit": {"sha": sha}})))
+    assert sha in json.loads(output)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_mcp_text_content_response_extracts_commit_sha(monkeypatch):
+    sha = "e" * 40
+    response = {"content": [{"type": "text", "text": json.dumps({"commit": {"sha": sha}})}]}
+    _, output = invoke(monkeypatch, write_payload(response=response))
+    assert sha in json.loads(output)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_list_wrapped_text_response_extracts_commit_sha(monkeypatch):
+    sha = "f" * 40
+    response = [{"type": "text", "text": json.dumps({"commit_sha": sha})}]
+    _, output = invoke(monkeypatch, write_payload(response=response))
+    assert sha in json.loads(output)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_labeled_commit_sha_text_is_accepted(monkeypatch):
+    sha = "1" * 40
+    _, output = invoke(monkeypatch, write_payload(response={"content": [{"type": "text", "text": f"commit SHA: {sha}"}]}))
+    assert sha in json.loads(output)["hookSpecificOutput"]["additionalContext"]

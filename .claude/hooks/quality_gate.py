@@ -21,11 +21,39 @@ def _valid_sha(value: Any) -> str | None:
 
 def _extract_commit_sha(value: Any) -> str | None:
     """Accept commit SHA fields only; never mistake a content/blob SHA for a commit."""
+    if isinstance(value, str):
+        raw = _valid_sha(value.strip())
+        if raw:
+            return raw
+        try:
+            decoded = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            match = re.search(
+                r"\bcommit(?:_sha)?\s*[:=]\s*[\"']?([0-9a-fA-F]{40})\b",
+                value,
+                flags=re.IGNORECASE,
+            )
+            return match.group(1) if match else None
+        return _extract_commit_sha(decoded)
+    if isinstance(value, list):
+        for item in value:
+            sha = _extract_commit_sha(item)
+            if sha:
+                return sha
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                sha = _extract_commit_sha(item["text"])
+                if sha:
+                    return sha
+        return None
     if not isinstance(value, dict):
         return None
     commit = value.get("commit")
     if isinstance(commit, dict):
         sha = _valid_sha(commit.get("sha"))
+        if sha:
+            return sha
+    elif isinstance(commit, str):
+        sha = _valid_sha(commit)
         if sha:
             return sha
     for key in ("commit_sha", "commitSha"):
@@ -37,11 +65,16 @@ def _extract_commit_sha(value: Any) -> str | None:
         if sha:
             return sha
     for key in ("result", "data", "response"):
-        nested = value.get(key)
-        if isinstance(nested, dict):
-            sha = _extract_commit_sha(nested)
-            if sha:
-                return sha
+        sha = _extract_commit_sha(value.get(key))
+        if sha:
+            return sha
+    blocks = value.get("content")
+    if isinstance(blocks, list):
+        for block in blocks:
+            if isinstance(block, dict) and isinstance(block.get("text"), str):
+                sha = _extract_commit_sha(block["text"])
+                if sha:
+                    return sha
     return None
 
 
