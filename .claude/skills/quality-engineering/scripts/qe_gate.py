@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,16 +21,6 @@ _SKILL = Path(__file__).resolve().parents[1]
 _CONFIG_PATH = _SKILL / "qe.config.json"
 _PLAN_SCHEMA_PATH = _SKILL / "schemas" / "change_plan.schema.json"
 
-_GATE_REGISTRY: dict[str, GateFn] = {}
-
-
-def _register(gate_id: str):
-    def decorator(fn):
-        _GATE_REGISTRY[gate_id] = fn
-        return fn
-    return decorator
-
-
 @dataclass
 class GateResult:
     passed: bool
@@ -38,13 +29,26 @@ class GateResult:
     detail: str = ""
 
 
+GateFn = Callable[[dict], GateResult]
+_GATE_REGISTRY: dict[str, GateFn] = {}
+
+
+def _register(gate_id: str):
+    def decorator(fn: GateFn) -> GateFn:
+        _GATE_REGISTRY[gate_id] = fn
+        return fn
+    return decorator
+
+
 def _read_registry_entries(registry_path: str) -> list[dict]:
-    """Read entries from the working-tree registry file."""
-    try:
-        doc = json.loads(Path(registry_path).read_text(encoding="utf-8"))
-        return doc.get("entries", [])
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    """Read the merged base-plus-overlay registry from the working tree."""
+    sys.path.insert(0, str(_REPO / "src"))
+    from quality.registry import read_registry_document
+    document = read_registry_document(Path(registry_path))
+    entries = document.get("entries", [])
+    if not isinstance(entries, list):
+        raise ValueError("quality registry entries must be an array")
+    return entries
 
 
 @_register("gate-registry-evidence")
@@ -67,91 +71,90 @@ def gate_registry_evidence(config: dict) -> GateResult:
 
 @_register("gate-registry-collision")
 def gate_registry_id_collision(config: dict) -> GateResult:
-    """
-    Check for ID collisions between the working tree and live branches.
-
-    Returns a non-blocking advisory GateResult if a collision is found
-    (stale branches must not block merges).
-    """
+    """Report same-ID/different-entry collisions across live branches."""
     registry_cfg = config.get("registry", {})
     registry_path = registry_cfg.get("path", "config/quality_registry.json")
-    full_path = str(_REPO / registry_path)
-
-    local_entries = {e["id"]: e for e in _read_registry_entries(full_path)}
+    try:
+        local_entries = {
+            entry["id"]: entry
+            for entry in _read_registry_entries(str(_REPO / registry_path))
+            if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+        }
+    except Exception as exc:
+        return GateResult(passed=True, blocking=False, detail=f"local registry unavailable; evidence gate owns failure: {exc}")
 
     if not local_entries:
-        return GateResult(passed=True, detail="no new ids allocated on this branch")
+        return GateResult(passed=True, blocking=False, detail="no registry ids allocated on this branch")
 
-    # Scan remote refs for the same IDs.
     findings: list[str] = []
     try:
         repo = str(_REPO)
-        ref_lines = refs._git(repo, "for-each-ref", "--format=%(refname)").splitlines()
-
-        # Determine merge-base entries (IDs already on the base branch).
+        ref_names = refs.list_refs(repo)
+        base_ref = next(
+            (ref for ref in ("refs/remotes/origin/main", "refs/heads/main") if ref in ref_names),
+            None,
+        )
         base_ids: set[str] = set()
-        try:
-            base_sha = refs._git(repo, "merge-base", "HEAD", "origin/main").strip()
-            base_blob = refs._git(repo, "cat-file", "blob", base_sha)
-            base_doc = json.loads(base_blob)
-            base_ids = {e["id"] for e in base_doc.get("entries", [])}
-        except Exception:
-            pass
+        if base_ref:
+            base_ids = {
+                entry["id"]
+                for entry in refs.registry_entries_at_ref(repo, base_ref)
+                if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+            }
 
-        # Only examine IDs that are new on this branch (not on the base).
-        new_ids = {eid: e for eid, e in local_entries.items() if eid not in base_ids}
-        if not new_ids:
-            return GateResult(passed=True, detail="no new ids on this branch vs the base")
+        new_entries = {entry_id: entry for entry_id, entry in local_entries.items() if entry_id not in base_ids}
+        if not new_entries:
+            return GateResult(passed=True, blocking=False, detail="no new ids on this branch vs main")
 
-        for ref in ref_lines:
-            check = refs._git(
-                repo,
-                "cat-file",
-                "--batch-check=%(objectname) %(objecttype)",
-                stdin=ref + "\n",
-            )
-            parts = check.strip().split()
-            if len(parts) < 2 or parts[1] != "blob":
+        for ref in ref_names:
+            if ref in {"refs/heads/main", "refs/remotes/origin/main", "refs/remotes/origin/HEAD"}:
                 continue
-            sha = parts[0]
             try:
-                blob = refs._git(repo, "cat-file", "blob", sha)
-                remote_doc = json.loads(blob)
-            except Exception:
+                remote_entries = refs.registry_entries_at_ref(repo, ref)
+            except refs.GitUnavailable:
+                # A branch without a registry predates this governance surface.
                 continue
-
-            for remote_entry in remote_doc.get("entries", []):
-                eid = remote_entry["id"]
-                if eid not in new_ids:
+            for remote_entry in remote_entries:
+                if not isinstance(remote_entry, dict):
                     continue
-                local_entry = new_ids[eid]
-                # Same body → same requirement, not a collision.
-                if remote_entry == local_entry:
+                entry_id = remote_entry.get("id")
+                if entry_id not in new_entries:
+                    continue
+                if remote_entry == new_entries[entry_id]:
                     continue
                 findings.append(
-                    f"ID {eid!r} exists on {ref} with a different body — "
-                    "one of the two branches has a stale copy"
+                    f"ID {entry_id!r} exists on {ref} with a different body — one branch has a stale allocation"
                 )
-
-    except refs.GitUnavailable:
-        return GateResult(passed=True, detail="git unavailable — skipping ref scan")
+    except refs.GitUnavailable as exc:
+        return GateResult(passed=True, blocking=False, detail=f"git ref scan unavailable; advisory skipped: {exc}")
 
     if findings:
         return GateResult(
             passed=False,
             blocking=False,
-            findings=findings,
-            detail=f"{len(findings)} advisory collision(s) found",
+            findings=sorted(set(findings)),
+            detail=f"{len(set(findings))} advisory collision(s) found",
         )
-
-    return GateResult(passed=True, detail="no id collisions detected")
+    return GateResult(passed=True, blocking=False, detail="no id collisions detected")
 
 
 def _load_config() -> dict:
-    try:
-        return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {"gates": [], "never": [], "registry": {}}
+    """Load and schema-validate the QE config; malformed policy is a hard error."""
+    if jsonschema is None:
+        raise RuntimeError("jsonschema is unavailable; refusing to run an unvalidated QE config")
+    config = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+    schema_path = _SKILL / "schemas" / "qe_config.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft7Validator.check_schema(schema)
+    errors = sorted(
+        jsonschema.Draft7Validator(schema).iter_errors(config),
+        key=lambda error: (list(error.path), error.message),
+    )
+    if errors:
+        first = errors[0]
+        location = "/".join(str(part) for part in first.path) or "<root>"
+        raise ValueError(f"QE config schema violation at {location}: {first.message} ({len(errors)} error(s))")
+    return config
 
 
 def _validate_plan(plan: dict) -> tuple[bool, str]:
@@ -162,6 +165,7 @@ def _validate_plan(plan: dict) -> tuple[bool, str]:
         return False, "jsonschema is unavailable; refusing to accept an unvalidated plan"
     try:
         schema = json.loads(_PLAN_SCHEMA_PATH.read_text(encoding="utf-8"))
+        jsonschema.Draft7Validator.check_schema(schema)
         errors = sorted(
             jsonschema.Draft7Validator(schema).iter_errors(plan),
             key=lambda error: (list(error.path), error.message),
@@ -194,7 +198,18 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--plan", metavar="PATH", help="Validate a change plan JSON file")
     args = parser.parse_args(argv)
 
-    config = _load_config()
+    try:
+        config = _load_config()
+    except Exception as exc:
+        message = f"QE configuration is unavailable or invalid: {exc}"
+        if args.json_output:
+            print(json.dumps({"results": [{
+                "id": "qe-config", "blocking": True, "passed": False,
+                "skipped": False, "detail": message, "findings": [message],
+            }]}))
+        else:
+            print(f"[error] {message}", file=sys.stderr)
+        return 2
 
     if args.list:
         for gate in config.get("gates", []):
@@ -264,10 +279,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_output:
         print(json.dumps(payload, indent=2))
     return 1 if any(r["blocking"] and not r["passed"] for r in results) else 0
-
-
-# Alias for type hints in _register decorator
-GateFn = type(gate_registry_id_collision)
 
 if __name__ == "__main__":
     sys.exit(main())
