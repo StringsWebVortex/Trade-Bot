@@ -219,7 +219,7 @@ def _local_check_violation(command: str, policy: dict) -> str:
 
 def _git_command_violation(tool_input: dict) -> str:
     command = str(tool_input.get("command", ""))
-    if not re.search(r"(^|[;&|\\s])git(?:\\s|$)", command):
+    if not re.search(r"(^|[;&|\s])git(?:\s|$)", command):
         return ""
     try:
         from agent_control.hooks import git_guard
