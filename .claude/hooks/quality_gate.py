@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,11 @@ def _inside_root(path: Path, root: Path) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _safe_label(value: object, limit: int = 240) -> str:
+    text = str(value).replace("\\r", " ").replace("\\n", " ").replace("\\t", " ")
+    return " ".join(text.split())[:limit] or "<unknown>"
 
 
 def _run(command: list[str], root: Path) -> tuple[int, str]:
@@ -42,10 +48,12 @@ def main() -> int:
         return 2
 
     tool_name = str(payload.get("tool_name", ""))
-    tool_input = payload.get("tool_input") or {}
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
     if tool_name.lower().endswith("create_or_update_file"):
-        path = tool_input.get("path", "<unknown>")
-        branch = tool_input.get("branch", "<unknown>")
+        path = _safe_label(tool_input.get("path", "<unknown>"))
+        branch = _safe_label(tool_input.get("branch", "<unknown>"))
         response = payload.get("tool_response")
         if isinstance(response, str):
             try:
@@ -55,13 +63,13 @@ def main() -> int:
         if isinstance(response, dict) and isinstance(response.get("result"), dict):
             response = response["result"]
         commit = response.get("commit", {}) if isinstance(response, dict) else {}
-        commit_sha = (
+        candidate_sha = (
             (commit.get("sha") if isinstance(commit, dict) else None)
             or (commit.get("commit_sha") if isinstance(commit, dict) else None)
             or (response.get("commit_sha") if isinstance(response, dict) else None)
             or (response.get("sha") if isinstance(response, dict) else None)
-            or "<not returned>"
         )
+        commit_sha = candidate_sha.lower() if isinstance(candidate_sha, str) and re.fullmatch(r"[0-9a-fA-F]{40}", candidate_sha) else "<not returned>"
         print(json.dumps({
             "hookSpecificOutput": {
                 "hookEventName": "PostToolUse",
@@ -87,12 +95,23 @@ def main() -> int:
 
     relative = changed.resolve().relative_to(root).as_posix()
     checks: list[list[str]] = []
-    if relative == ".claude/settings.json" or relative.startswith(".claude/"):
+    if (
+        relative in {
+            "CLAUDE.md", "CODEOWNERS", "config/command_policy.json",
+            "config/command_policy.schema.json", "config/observation_boundary.json",
+            "config/observation_boundary.schema.json", "scripts/claude/validate_scaffold.py",
+        }
+        or relative.startswith((".claude/", "scripts/claude/", "tests/claude/"))
+    ):
         checks.append([sys.executable, "scripts/claude/validate_scaffold.py", "--root", str(root)])
     if (
-        relative in {"config/quality_registry.json", "config/quality_registry.schema.json"}
+        relative in {
+            "config/quality_registry.json", "config/quality_registry.schema.json",
+            "src/quality/registry.py",
+        }
         or relative.startswith("config/quality_registry.d/")
         or relative.startswith(".claude/skills/quality-engineering/")
+        or relative.startswith("docs/quality/change-plans/")
     ):
         checks.append([
             sys.executable,
