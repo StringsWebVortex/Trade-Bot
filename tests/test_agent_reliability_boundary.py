@@ -24,6 +24,14 @@ def test_policy_off_environment_value_cannot_disable_controls(monkeypatch):
     assert pre._enforcement({"enforcement": "block"}) == "block"
 
 
+def test_enforcement_rejects_unrecognized_modes_and_preserves_warn(monkeypatch):
+    pre = load_pre()
+    monkeypatch.setenv("TB_COMMAND_POLICY", "off")
+    assert pre._enforcement({"enforcement": "warn"}) == "warn"
+    assert pre._enforcement({"enforcement": "off"}) == "block"
+    assert pre._enforcement({}) == "block"
+
+
 def test_reliability_control_files_are_protected():
     pre = load_pre()
     protected = pre.PROTECTED_BOUNDARY_PATHS
