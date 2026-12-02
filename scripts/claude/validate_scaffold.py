@@ -254,7 +254,8 @@ class ScaffoldValidator:
                 for entry in entries if isinstance(entries, list)
             )
             if not wired:
-                self.error(f"{relative}:hooks.{event}", f"required hook for {script} is not registered")
+                qualifier = "universal " if required_matcher == "*" else ""
+                self.error(f"{relative}:hooks.{event}", f"required {qualifier}hook for {script} is not registered")
 
         bash_lifecycle = any(
             isinstance(entry, dict)
@@ -271,7 +272,7 @@ class ScaffoldValidator:
 
         required_tool_hooks = (
             ("mcp__github__create_or_update_file", "post_edit_check.sh"),
-            ("mcp__github__create_or_update_file", "quality_gate.py"),
+            ("*", "quality_gate.py"),
         )
         for matcher_name, script in required_tool_hooks:
             wired = any(
@@ -483,7 +484,7 @@ class ScaffoldValidator:
             if route.get("enabled") is not True or route.get("unknown_tool_policy") != "deny":
                 self.error(relative, "GitHub-only route must be enabled with unknown-tool deny")
             if route.get("repository") != "StringsWebVortex/Trade-Bot":
-                self.error(relative, "GitHub-only route repository must match the governed repository")
+                self.error(relative, "GitHub-only route repository must be exactly StringsWebVortex/Trade-Bot")
         allowed_branch_bases = config.get("allowed_branch_bases")
         allowed_pr_bases = config.get("allowed_pull_request_bases")
         stack_base = "claude/project-thread-96rsrm"
