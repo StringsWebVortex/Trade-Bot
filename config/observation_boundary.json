@@ -18,7 +18,7 @@
     "Read"
   ],
   "mcp_read_tool_patterns": [
-    "read_file$"
+    "get_file_contents$"
   ],
   "protected_boundary_paths": [
     ".claude/settings.json",
@@ -60,7 +60,14 @@
     "tests/test_ci_failure_notify_workflow.py",
     "tests/test_ci_notice_supersession.py",
     "tests/test_merge_queue_wiring.py",
-    "CODEOWNERS"
+    "CODEOWNERS",
+    "scripts/architecture",
+    "scripts/arch_gate.sh",
+    "config/arch_baseline.json",
+    "tests/test_arch_ignore_scoping.py",
+    "tests/test_arch_baseline_is_current.py",
+    "tests/test_law12_cipher_suite_pattern.py",
+    "tests/test_crypto_architect_skill.py"
   ],
   "policy": {
     "changed_local_source": "diff_first",
@@ -87,7 +94,7 @@
   ],
   "github_only_route": {
     "enabled": true,
-    "repository": "zulqarnain106612-cpu/Trade-Bot",
+    "repository": "StringsWebVortex/Trade-Bot",
     "unknown_tool_policy": "deny",
     "native_tools": "deny",
     "unlisted_github_tools": "deny",
