@@ -494,7 +494,7 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         protected = _protected_boundary_violation(event)
         if protected:
             return protected
-    decision = _route_github_tool(base_tool, tool_input, strict=False)
+    decision = _route_github_tool(base_tool, tool_input, strict=True)
     return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
 
 def _violations(event: dict[str, Any], policy: dict[str, Any]) -> list[str]:
@@ -502,9 +502,12 @@ def _violations(event: dict[str, Any], policy: dict[str, Any]) -> list[str]:
     read_reason = _read_boundary_violation(event)
     if read_reason:
         violations.append(read_reason)
-    protected = _protected_boundary_violation(event)
-    if protected:
-        violations.append(protected)
+    tool_name = str(event.get("tool_name", ""))
+    namespace, base_tool = _normal_tool(tool_name)
+    if tool_name == "Bash" or (namespace == "github" and base_tool == "create_or_update_file"):
+        protected = _protected_boundary_violation(event)
+        if protected:
+            violations.append(protected)
     if event.get("tool_name") == "Bash":
         command = (event.get("tool_input") or {}).get("command", "")
         local_reason = _local_check_violation(command, policy)
