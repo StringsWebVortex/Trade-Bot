@@ -17,6 +17,15 @@ def valid_tree(root: Path) -> None:
     for relative in (
         "CLAUDE.md",
         ".claude/hooks/post_edit_check.py",
+        ".claude/hooks/pre_tool_use.py",
+        ".claude/hooks/_gh_contract.py",
+        ".claude/hooks/observation_gate.py",
+        ".claude/hooks/observation_failure.py",
+        ".claude/hooks/quality_gate.py",
+        ".claude/hooks/completion_gate.py",
+        ".claude/hooks/precompact_checkpoint.py",
+        ".claude/hooks/task_lifecycle.py",
+        ".claude/hooks/post_edit_check.sh",
         ".claude/skills/quality-engineering/scripts/qe_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
         "config/quality_registry.json",
@@ -24,6 +33,10 @@ def valid_tree(root: Path) -> None:
         "src/quality/registry.py",
         "scripts/generate_quality_docs.py",
         "docs/quality/REQUIREMENTS_TRACEABILITY.md",
+        "src/agent_control/hook_protocol.py",
+        "src/agent_control/hooks.py",
+        ".claude/skills/quality-engineering/scripts/qe_evidence.py",
+        ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
     ):
         write(root, relative, "# fixture\n")
     write(
@@ -31,13 +44,48 @@ def valid_tree(root: Path) -> None:
         ".claude/settings.json",
         json.dumps({
             "hooks": {
-                "PostToolUse": [{
-                    "matcher": "Edit|Write",
-                    "hooks": [{
-                        "type": "command",
-                        "command": 'python "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.py',
-                    }],
+                "PreToolUse": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/pre_tool_use.py'}],
                 }],
+                "PostToolUse": [{
+                    "matcher": "*",
+                    "hooks": [
+                        {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_gate.py'},
+                        {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/quality_gate.py'},
+                        {"type": "command", "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.sh'},
+                        {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/task_lifecycle.py post-bash'},
+                    ],
+                }],
+                "PostToolUseFailure": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_failure.py'}],
+                }],
+                "Stop": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/completion_gate.py'}],
+                }],
+                "PreCompact": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/precompact_checkpoint.py'}],
+                }],
+                "SessionStart": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/task_lifecycle.py session-start'}],
+                }],
+            },
+            "permissions": {
+                "allow": [
+                    "Bash(./scripts/prfail --pr *)",
+                    "Bash(python3 scripts/apply_ci_patch.py *)",
+                    "mcp__github__get_file_contents",
+                    "mcp__github__create_or_update_file",
+                    "mcp__github__pull_request_read",
+                ],
+                "deny": [
+                    "Read", "Write", "Edit", "Glob", "Grep", "LS", "WebFetch", "WebSearch",
+                    "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity",
+                ],
             },
         }),
     )
@@ -55,6 +103,11 @@ def valid_tree(root: Path) -> None:
         root,
         ".claude/skills/quality-engineering/schemas/qe_config.schema.json",
         json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "required": ["version"]}),
+    )
+    write(
+        root,
+        ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
+        json.dumps({"$schema": "http://json-schema.org/draft-07/schema#", "type": "object"}),
     )
     write(
         root,
