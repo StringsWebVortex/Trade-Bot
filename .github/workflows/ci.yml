@@ -109,7 +109,7 @@ jobs:
         # are what makes the contract binding rather than advisory. A step on
         # this job rather than a job of its own, so the gate job's `needs:`
         # set -- and therefore the required-check surface -- is unchanged.
-        run: python3 .claude/skills/quality-engineering/scripts/qe_gate.py
+        run: python3 .claude/skills/quality-engineering/scripts/qe_gate.py --json
 
       - name: Lint
         run: ruff check .
