@@ -158,7 +158,7 @@ class TestTheGateRunnerWorks:
     def test_every_blocking_gate_passes_on_this_branch(self):
         # If this fails, the repository is in a state the skill considers
         # broken -- which is the whole point of the runner existing.
-        result = self._run("--json")
+        result = self._run()
         payload = json.loads(result.stdout)
         failed = [
             r for r in payload["results"] if r["blocking"] and not r["passed"] and not r["skipped"]

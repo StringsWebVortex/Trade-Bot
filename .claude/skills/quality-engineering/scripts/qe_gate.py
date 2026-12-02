@@ -276,8 +276,8 @@ def main(argv: list[str] | None = None) -> int:
         })
 
     payload = {"results": results}
-    if args.json_output:
-        print(json.dumps(payload, indent=2))
+    # The no-argument CI invocation is the documented default JSON gate run.
+    print(json.dumps(payload, indent=2))
     return 1 if any(r["blocking"] and not r["passed"] for r in results) else 0
 
 
