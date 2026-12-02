@@ -22,6 +22,8 @@ AGENT_TOOL_ALLOWLIST = frozenset({
 READ_ONLY_AGENT_TOOLS = frozenset({"mcp__github__get_file_contents", "mcp__github__search_code"})
 REQUIRED_FILES = (
     "CLAUDE.md",
+    "CODEOWNERS",
+    ".github/CODEOWNERS",
     "audit/codebase_index.md",
     "scripts/index.sh",
     "tests/test_codebase_index.py",
@@ -58,6 +60,13 @@ REQUIRED_FILES = (
     "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
 )
 HOOK_PATH_PATTERN = re.compile(r"\.claude/hooks/[A-Za-z0-9_.-]+")
+REQUIRED_CODEOWNER_PATTERNS = frozenset({
+    "/.claude/", "/CLAUDE.md", "/.github/CODEOWNERS", "/.github/workflows/",
+    "/.githooks/", "/config/command_policy.json", "/config/observation_boundary.json",
+    "/config/quality_registry.d/", "/src/agent_control/", "/tests/claude/",
+    "/scripts/claude/", "/scripts/prfail", "/scripts/ci_diagnostics.py",
+    "/scripts/apply_ci_patch.py",
+})
 
 
 class ScaffoldValidator:
@@ -597,6 +606,37 @@ class ScaffoldValidator:
         if "## Agent Scaffold and Control Plane" not in script:
             self.error("scripts/index.sh", "index generator omits the active agent scaffold map")
 
+    def check_codeowners(self) -> None:
+        root_path = self.root / "CODEOWNERS"
+        effective_path = self.root / ".github" / "CODEOWNERS"
+        if not root_path.is_file() or not effective_path.is_file():
+            self.error("CODEOWNERS", "root and effective .github/CODEOWNERS files are required")
+            return
+        root_text = root_path.read_text(encoding="utf-8")
+        effective_text = effective_path.read_text(encoding="utf-8")
+        if root_text != effective_text:
+            self.error(".github/CODEOWNERS", "effective GitHub CODEOWNERS must exactly mirror the root scaffold policy")
+        rules: dict[str, list[str]] = {}
+        for number, line in enumerate(effective_text.splitlines(), start=1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            fields = stripped.split()
+            if len(fields) < 2:
+                self.error(f".github/CODEOWNERS:{number}", "owner rule must contain a path and at least one owner")
+                continue
+            pattern, owners = fields[0], fields[1:]
+            if pattern == "*":
+                self.error(f".github/CODEOWNERS:{number}", "global wildcard ownership conflicts with the selective scaffold policy")
+            if pattern in rules:
+                self.error(f".github/CODEOWNERS:{number}", f"duplicate owner rule: {pattern}")
+            if not all(owner.startswith("@") for owner in owners):
+                self.error(f".github/CODEOWNERS:{number}", "every owner must be an explicit GitHub account or team")
+            rules[pattern] = owners
+        for pattern in sorted(REQUIRED_CODEOWNER_PATTERNS):
+            if pattern not in rules:
+                self.error(".github/CODEOWNERS", f"required control-plane owner rule is missing: {pattern}")
+
     def check_ci_workflow(self) -> None:
         relative = ".github/workflows/ci.yml"
         path = self.root / relative
@@ -622,6 +662,7 @@ class ScaffoldValidator:
         self.check_command_policy()
         self.check_codebase_index()
         self.check_observation_boundary()
+        self.check_codeowners()
         self.check_ci_workflow()
         return sorted(set(self.errors))
 

@@ -16,6 +16,8 @@ def write(root: Path, relative: str, content: str) -> None:
 def valid_tree(root: Path) -> None:
     files = (
         "CLAUDE.md",
+        "CODEOWNERS",
+        ".github/CODEOWNERS",
         "audit/codebase_index.md",
         "scripts/index.sh",
         "tests/test_codebase_index.py",
@@ -55,6 +57,25 @@ def valid_tree(root: Path) -> None:
     )
     for relative in files:
         write(root, relative, "# fixture\n")
+
+    owner_policy = """# fixture owner policy
+/.claude/ @owner
+/CLAUDE.md @owner
+/.github/CODEOWNERS @owner
+/.github/workflows/ @owner
+/.githooks/ @owner
+/config/command_policy.json @owner
+/config/observation_boundary.json @owner
+/config/quality_registry.d/ @owner
+/src/agent_control/ @owner
+/tests/claude/ @owner
+/scripts/claude/ @owner
+/scripts/prfail @owner
+/scripts/ci_diagnostics.py @owner
+/scripts/apply_ci_patch.py @owner
+"""
+    write(root, "CODEOWNERS", owner_policy)
+    write(root, ".github/CODEOWNERS", owner_policy)
 
     write(
         root,
@@ -631,3 +652,26 @@ def test_ci_workflow_requires_the_json_qe_gate(tmp_path: Path) -> None:
     workflow = (tmp_path / ".github/workflows/ci.yml").read_text()
     write(tmp_path, ".github/workflows/ci.yml", workflow.replace("qe_gate.py --json\\n", ""))
     assert any("qe_gate.py --json" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_effective_codeowners_must_match_root_policy(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    write(tmp_path, ".github/CODEOWNERS", "* @owner\n")
+    assert any("must exactly mirror" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_codeowners_rejects_global_wildcard_policy(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    policy = (tmp_path / "CODEOWNERS").read_text()
+    policy += "* @owner\n"
+    write(tmp_path, "CODEOWNERS", policy)
+    write(tmp_path, ".github/CODEOWNERS", policy)
+    assert any("global wildcard" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_codeowners_requires_protected_control_plane_rules(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    policy = (tmp_path / "CODEOWNERS").read_text().replace("/scripts/prfail @owner\n", "")
+    write(tmp_path, "CODEOWNERS", policy)
+    write(tmp_path, ".github/CODEOWNERS", policy)
+    assert any("required control-plane owner rule is missing: /scripts/prfail" in item for item in ScaffoldValidator(tmp_path).validate())

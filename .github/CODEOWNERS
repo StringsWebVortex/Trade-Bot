@@ -1,18 +1,55 @@
-# Default owner for everything in the repository.
-* @zulqarnain106612-cpu
-
-# Security-sensitive agent-control paths. Keep owner review mandatory.
-/.claude/settings.json @zulqarnain106612-cpu
-/.claude/hooks/ @zulqarnain106612-cpu
-/config/command_policy.json @zulqarnain106612-cpu
+# Human review required for the agent scaffold, repository policy, and CI control plane.
+# GitHub prefers .github/CODEOWNERS; keep the root CODEOWNERS mirror identical.
+# The active main-branch ruleset requires code-owner review for these protected paths.
+/.claude/                         @zulqarnain106612-cpu
+/CLAUDE.md                        @zulqarnain106612-cpu
+/AGENTS.md                        @zulqarnain106612-cpu
+/CODEOWNERS                       @zulqarnain106612-cpu
+/.github/CODEOWNERS               @zulqarnain106612-cpu
+/CONTRIBUTING.md                  @zulqarnain106612-cpu
+/.github/workflows/               @zulqarnain106612-cpu
+/.githooks/                       @zulqarnain106612-cpu
+/.gitignore                       @zulqarnain106612-cpu
+/.mcp.json                        @zulqarnain106612-cpu
+/pyproject.toml                   @zulqarnain106612-cpu
+/Dockerfile                       @zulqarnain106612-cpu
 /config/observation_boundary.json @zulqarnain106612-cpu
-/src/agent_control/ @zulqarnain106612-cpu
-/common/command_schema.py @zulqarnain106612-cpu
-/common/shell_exec.py @zulqarnain106612-cpu
-/scripts/ci_diagnostics.py @zulqarnain106612-cpu
-/scripts/prfail @zulqarnain106612-cpu
-/scripts/apply_ci_patch.py @zulqarnain106612-cpu
-/.claude/hooks/pre_tool_use.py @zulqarnain106612-cpu
-/.github/workflows/ci-diagnostics.yml @zulqarnain106612-cpu
-/.github/workflows/ci.yml @zulqarnain106612-cpu
-/scripts/local_checks.py @zulqarnain106612-cpu
+/config/command_policy.json       @zulqarnain106612-cpu
+/config/quality_registry.json     @zulqarnain106612-cpu
+/config/quality_registry.schema.json @zulqarnain106612-cpu
+/config/quality_registry.d/       @zulqarnain106612-cpu
+/config/architecture_layers.json  @zulqarnain106612-cpu
+/config/arch_baseline.json        @zulqarnain106612-cpu
+/config/math_registry.json        @zulqarnain106612-cpu
+/src/agent_control/               @zulqarnain106612-cpu
+/common/command_schema.py         @zulqarnain106612-cpu
+/common/shell_exec.py             @zulqarnain106612-cpu
+/scripts/claude/                  @zulqarnain106612-cpu
+/scripts/audit.sh                 @zulqarnain106612-cpu
+/scripts/check.sh                 @zulqarnain106612-cpu
+/scripts/index.sh                 @zulqarnain106612-cpu
+/scripts/arch_gate.sh             @zulqarnain106612-cpu
+/scripts/check_coverage_floors.py @zulqarnain106612-cpu
+/scripts/codebase_knowledge_index.py @zulqarnain106612-cpu
+/scripts/apply_ci_patch.py        @zulqarnain106612-cpu
+/scripts/ci_diagnostics.py        @zulqarnain106612-cpu
+/scripts/ci_verdict.py            @zulqarnain106612-cpu
+/scripts/local_checks.py          @zulqarnain106612-cpu
+/scripts/prfail                  @zulqarnain106612-cpu
+/tests/agent_control/             @zulqarnain106612-cpu
+/tests/claude/                    @zulqarnain106612-cpu
+/tests/quality/                   @zulqarnain106612-cpu
+/docs/claude-scaffold/            @zulqarnain106612-cpu
+/docs/security/                   @zulqarnain106612-cpu
+/audit/codebase_index.md          @zulqarnain106612-cpu
+/tests/test_apply_ci_patch.py    @zulqarnain106612-cpu
+/tests/test_ci_diagnostics.py    @zulqarnain106612-cpu
+/tests/test_ci_log_access.py     @zulqarnain106612-cpu
+/tests/test_github_route_contract.py @zulqarnain106612-cpu
+/tests/test_observation_boundary_contract.py @zulqarnain106612-cpu
+/tests/test_pre_tool_use_hook.py @zulqarnain106612-cpu
+/tests/test_arch_ignore_scoping.py @zulqarnain106612-cpu
+/tests/test_codebase_index.py    @zulqarnain106612-cpu
+/tests/test_ci_failure_notify_workflow.py @zulqarnain106612-cpu
+/tests/test_ci_notice_supersession.py @zulqarnain106612-cpu
+/tests/test_merge_queue_wiring.py @zulqarnain106612-cpu
