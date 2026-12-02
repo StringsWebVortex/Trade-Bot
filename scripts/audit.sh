@@ -39,7 +39,7 @@ if have ruff; then
   run ruff_async  "$BACKEND" ruff check . --select E9,F,B,ASYNC --output-format=concise
 else skip ruff_general "ruff not installed (pip install ruff)"; fi
 
-if have mypy; then run mypy "$BACKEND" mypy . --ignore-missing-imports --no-error-summary
+if have mypy; then run mypy "$BACKEND" mypy src common kg orchestrator rag_mongo review tools --ignore-missing-imports --no-error-summary
 elif have pyright; then run pyright "$BACKEND" pyright
 else skip mypy "mypy/pyright not installed"; fi
 
@@ -47,6 +47,10 @@ if have pytest; then
   # asyncio debug + show RuntimeWarning (never-awaited coroutines)
   run pytest "$BACKEND" env PYTHONASYNCIODEBUG=1 pytest -q --tb=short -W default::RuntimeWarning
 else skip pytest "pytest not installed"; fi
+
+run scaffold_validate "$BACKEND" python scripts/claude/validate_scaffold.py
+run qe_gate "$BACKEND" python .claude/skills/quality-engineering/scripts/qe_gate.py --json
+run architecture "$BACKEND" env ARCH_PYTHON=python bash scripts/arch_gate.sh --sarif "$OUT/architecture.sarif"
 
 if have bandit; then run bandit "$BACKEND" bandit -r . -q -x ./tests,./.venv,./venv
 else skip bandit "bandit not installed (pip install bandit)"; fi
