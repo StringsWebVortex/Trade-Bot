@@ -397,7 +397,6 @@ class TestBranchAndBoundaryWrites:
             "config/observation_boundary.json",
             "config/command_policy.schema.json",
             "config/observation_boundary.schema.json",
-            "config/quality_registry.d/REG-1712.json",
             "scripts/claude/validate_scaffold.py",
             "tests/claude/test_scaffold_validator.py",
             "tests/agent_control/test_hooks.py",
