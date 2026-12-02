@@ -209,6 +209,7 @@ class TestWriteRouteEndToEnd:
                 **REPO,
                 "path": path,
                 "branch": "contract/fixture",
+                "sha": "fixturesha",
                 "message": "rewrite",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
