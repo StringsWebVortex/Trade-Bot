@@ -28,7 +28,7 @@ GitHub Actions is authoritative. Required checks include:
 - Backend lint and scaffold/policy validation
 - Python test shards and aggregate coverage strictly above 99 percent
 - Frontend build and tests
-- Quality-engineering evidence gate
+- Quality-engineering change-plan coverage and merged-registry evidence gates
 - Architecture and LAW12 validation
 - Pyre type analysis
 - Security, dependency, container, and workflow-lint checks
