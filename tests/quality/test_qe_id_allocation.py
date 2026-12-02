@@ -141,7 +141,7 @@ class TestIdAllocation:
 
     def test_an_explicit_id_already_in_the_working_tree_is_refused(self, monkeypatch, capsys):
         monkeypatch.setattr(refs, "_git", fake_git({}))
-        code = scaffold.main(_argv(entry_id="REG-0001"))
+        code = scaffold.main(_argv(entry_id="REG-0005"))
         captured = capsys.readouterr()
         assert code == 1
         assert "already exists on the working tree" in captured.err
