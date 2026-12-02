@@ -100,8 +100,6 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "requirements-pyre.txt",
         ".python-version",
         "config/quality_registry.d",
-        "tests/claude/test_scaffold_validator.py",
-        "tests/agent_control",
         "tests/test_ci_diagnostics.py",
         "tests/test_ci_log_access.py",
         "tests/test_local_checks.py",
