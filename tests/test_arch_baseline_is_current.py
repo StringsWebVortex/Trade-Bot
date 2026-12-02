@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-VALIDATOR = REPO / ".claude" / "skills" / "crypto-architect" / "scripts" / "validate_arch.py"
+VALIDATOR = REPO / "scripts" / "architecture" / "validate_arch.py"
 BASELINE = REPO / "config" / "arch_baseline.json"
 SCAN_DIR = REPO / "src"
 
@@ -48,8 +48,8 @@ def current_fingerprints() -> set[str]:
     if not VALIDATOR.exists():
         # In CI a missing validator would silently disable the arch gate.
         if os.environ.get("CI"):
-            pytest.fail("crypto-architect validator missing in CI; the arch gate cannot run")
-        pytest.skip("crypto-architect skill not installed")
+            pytest.fail("standalone architecture validator missing in CI; the arch gate cannot run")
+        pytest.skip("standalone architecture validator not installed")
     validator = _load_validator()
     findings = validator.scan_directory(SCAN_DIR)
     return {f.fingerprint for f in findings if not f.passed}
