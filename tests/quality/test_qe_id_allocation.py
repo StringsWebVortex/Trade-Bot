@@ -57,31 +57,48 @@ def _entry(entry_id: str, title: str = "A title long enough to pass") -> dict:
     }
 
 
-def fake_git(refs_by_blob: dict[str, list[dict]], *, base_ids: list[str] | None = None):
-    """
-    A `_git` stand-in over an in-memory {blob sha: entries} world.
-
-    Blob shas are the dict keys; every ref named in `refs_by_blob` resolves to
-    its blob. `base_ids` is what `merge-base` resolves to, under the sha
-    "BASE".
-    """
-    blobs = {sha: json.dumps({"entries": entries}) for sha, entries in refs_by_blob.items()}
-    if base_ids is not None:
-        blobs["BASE"] = json.dumps({"entries": [_entry(i) for i in base_ids]})
+def fake_git(
+    refs_by_name: dict[str, list[dict]],
+    *,
+    base_entries: list[dict] | None = None,
+    overlays_by_ref: dict[str, list[dict]] | None = None,
+):
+    """Fake Git's real tree semantics: refs point to commits, files are read with show ref:path."""
+    normalized = {
+        (name if name.startswith("refs/") else f"refs/heads/{name}"): entries
+        for name, entries in refs_by_name.items()
+    }
+    if base_entries is not None:
+        normalized["refs/remotes/origin/main"] = base_entries
+    overlays = {
+        (name if name.startswith("refs/") else f"refs/heads/{name}"): entries
+        for name, entries in (overlays_by_ref or {}).items()
+    }
 
     def _run(repo, *args, stdin=None):
         if args[0] == "for-each-ref":
-            return "".join(f"refs/heads/{sha}\n" for sha in refs_by_blob)
-        if args[0] == "merge-base":
-            return "BASE\n"
-        if args[0] == "cat-file" and args[1].startswith("--batch-check"):
-            out = []
-            for line in (stdin or "").splitlines():
-                key = line.split(":")[0].removeprefix("refs/heads/")
-                out.append(f"{key} blob\n" if key in blobs else f"{line} missing\n")
-            return "".join(out)
-        if args[0] == "cat-file" and args[1] == "blob":
-            return blobs[args[2]]
+            return "".join(f"{ref}\n" for ref in sorted(normalized))
+        if args[0] == "show":
+            ref, path = args[1].split(":", 1)
+            if ref not in normalized:
+                raise refs.GitUnavailable(f"unknown ref {ref}")
+            if path == "config/quality_registry.json":
+                return json.dumps({"entries": normalized[ref]})
+            if path.startswith("config/quality_registry.d/") and path.endswith(".json"):
+                entry_id = Path(path).stem
+                for entry in overlays.get(ref, []):
+                    if entry["id"] == entry_id:
+                        return json.dumps(entry)
+                raise refs.GitUnavailable(f"missing overlay {path}")
+            raise AssertionError(f"unexpected git show path: {path}")
+        if args[0] == "ls-tree":
+            ref = args[3]
+            if ref not in normalized:
+                raise refs.GitUnavailable(f"unknown ref {ref}")
+            return "".join(
+                f"config/quality_registry.d/{entry['id']}.json\n"
+                for entry in sorted(overlays.get(ref, []), key=lambda item: item["id"])
+            )
         raise AssertionError(f"unexpected git call: {args}")
 
     return _run
@@ -92,7 +109,7 @@ class TestIdAllocation:
         # The work tree stops at REG-0009; a branch nobody has merged holds
         # REG-0010. Scanning the work tree alone hands out REG-0010 twice.
         monkeypatch.setattr(
-            refs, "_git", fake_git({"other": [_entry("REG-0009"), _entry("REG-0010")]})
+            refs, "_git", fake_git({"other": [_entry("REG-0009")]}, overlays_by_ref={"other": [_entry("REG-0010")]})
         )
         registry = {"entries": [_entry("REG-0009")]}
         taken = scaffold.taken_ids(registry)
@@ -115,11 +132,39 @@ class TestIdAllocation:
         assert taken == {"REG-0009": "the working tree"}
 
     def test_an_explicit_id_held_by_another_branch_is_refused(self, monkeypatch, capsys):
-        monkeypatch.setattr(refs, "_git", fake_git({"other": [_entry("REG-0042")]}))
-        with pytest.raises(SystemExit) as caught:
-            scaffold.main(_argv(entry_id="REG-0042"))
-        assert "already exists on refs/heads/other" in str(caught.value)
-        capsys.readouterr()
+        monkeypatch.setattr(refs, "_git", fake_git({"other": [_entry("REG-9998")]}))
+        code = scaffold.main(_argv(entry_id="REG-9998"))
+        captured = capsys.readouterr()
+        assert code == 1
+        assert "already exists on refs/heads/other" in captured.err
+
+
+    def test_an_explicit_id_already_in_the_working_tree_is_refused(self, monkeypatch, capsys):
+        monkeypatch.setattr(refs, "_git", fake_git({}))
+        code = scaffold.main(_argv(entry_id="REG-0005"))
+        captured = capsys.readouterr()
+        assert code == 1
+        assert "already exists on the working tree" in captured.err
+
+    def test_next_id_uses_prefix_widths_and_refuses_overflow(self):
+        assert scaffold.next_id({}, "INV-") == "INV-001"
+        assert scaffold.next_id({}, "REG-") == "REG-0001"
+        assert scaffold.next_id({}, "SEC-") == "SEC-0001"
+        with pytest.raises(ValueError, match="exhausted"):
+            scaffold.next_id({"REG-9999": "main"}, "REG-")
+
+    def test_ref_reader_includes_overlay_entries(self, monkeypatch):
+        monkeypatch.setattr(
+            refs,
+            "_git",
+            fake_git(
+                {"other": [_entry("REG-0009")]},
+                overlays_by_ref={"other": [_entry("REG-0010")]},
+            ),
+        )
+        entries = refs.registry_entries_at_ref(str(REPO), "refs/heads/other")
+        assert {entry["id"] for entry in entries} == {"REG-0009", "REG-0010"}
+
 
 
 class TestScaffolderValidatesWithTheLoader:
@@ -140,9 +185,9 @@ class TestScaffolderValidatesWithTheLoader:
                 ],
             )
         )
-        out = capsys.readouterr().out
+        captured = capsys.readouterr()
         assert code == 1
-        assert "test taxonomy" in out
+        assert "test taxonomy" in captured.out + captured.err
 
     def test_a_declared_test_type_is_accepted(self, monkeypatch, capsys):
         monkeypatch.setattr(refs, "_git", fake_git({}))
@@ -173,7 +218,8 @@ class TestCollisionGate:
             qe_gate.refs,
             "_git",
             fake_git(
-                {"other": [_entry("REG-0010", "A different requirement entirely")]}, base_ids=[]
+                {"other": [_entry("REG-0010", "A different requirement entirely")]},
+                base_entries=[],
             ),
         )
         monkeypatch.setattr(
@@ -188,7 +234,7 @@ class TestCollisionGate:
         # A branch that was updated from this one carries an identical entry.
         # That is one requirement in two places, not two requirements.
         monkeypatch.setattr(
-            qe_gate.refs, "_git", fake_git({"other": [_entry("REG-0010")]}, base_ids=[])
+            qe_gate.refs, "_git", fake_git({"other": [_entry("REG-0010")]}, base_entries=[])
         )
         monkeypatch.setattr(
             qe_gate, "_read_registry_entries", lambda _p: [_entry("REG-0010")], raising=False
@@ -197,7 +243,7 @@ class TestCollisionGate:
 
     def test_a_branch_that_allocates_nothing_is_not_examined(self, monkeypatch):
         monkeypatch.setattr(
-            qe_gate.refs, "_git", fake_git({"other": [_entry("REG-0010")]}, base_ids=["REG-0010"])
+            qe_gate.refs, "_git", fake_git({"other": [_entry("REG-0010")]}, base_entries=[_entry("REG-0010")])
         )
         monkeypatch.setattr(
             qe_gate, "_read_registry_entries", lambda _p: [_entry("REG-0010")], raising=False
