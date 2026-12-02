@@ -128,10 +128,13 @@
   },
   "allowed_branch_bases": [
     "main",
-    "claude/project-thread-96rsrm"
+    "claude/project-thread-96rsrm",
+    "codex/agent-scaffold-e2e-hardening",
+    "codex/agent-scaffold-verified-repair"
   ],
   "allowed_pull_request_bases": [
     "main",
-    "claude/project-thread-96rsrm"
+    "claude/project-thread-96rsrm",
+    "codex/agent-scaffold-e2e-hardening"
   ]
 }
