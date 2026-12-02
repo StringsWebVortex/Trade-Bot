@@ -10,6 +10,15 @@ import json
 import re
 import sys
 from pathlib import Path
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(_PROJECT_ROOT / "src"))
+try:
+    from quality.registry import RegistryError, load_registry, read_registry_document
+except ImportError:  # CI must fail closed if the canonical loader is unavailable.
+    RegistryError = RuntimeError  # type: ignore[assignment,misc]
+    load_registry = None
+    read_registry_document = None
 from typing import Any
 
 try:
@@ -20,7 +29,7 @@ except ImportError:  # A missing validator must never produce a green audit.
 DEFAULT_REGISTRY = "config/quality_registry.json"
 DEFAULT_SCHEMA = "config/quality_registry.schema.json"
 _TEST_PATH = re.compile(
-    r"^(tests/[A-Za-z0-9_/]+\.py(::[A-Za-z0-9_:]+)?|"
+    r"^(tests/[A-Za-z0-9_./-]+\.py(::[A-Za-z0-9_:]+)?|"
     r"frontend/src/[A-Za-z0-9_./-]+\.test\.jsx?)$"
 )
 
@@ -43,9 +52,11 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
         schema_path = (root / schema_rel).resolve(strict=True)
         registry_path.relative_to(root)
         schema_path.relative_to(root)
-        raw = json.loads(registry_path.read_text(encoding="utf-8"))
+        if read_registry_document is None:
+            raise RegistryError("canonical quality registry loader is unavailable")
+        raw = read_registry_document(registry_path)
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, json.JSONDecodeError, RegistryError) as exc:
         return {
             "schema_version": 1,
             "registry": registry_rel,
@@ -74,6 +85,22 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
                 ))
         except (jsonschema.SchemaError, TypeError) as exc:
             findings.append(_finding("SCHEMA_INVALID", str(exc)))
+
+    # The runtime loader also checks taxonomy, status contracts, identity,
+    # dependency semantics, and owning-module paths. Keep this audit useful for
+    # small fixture registries while enforcing the full contract in the project.
+    required_loader_keys = {
+        "registry_version", "kind_definitions", "status_definitions",
+        "criticality_definitions", "test_types", "subsystems", "phases", "entries",
+    }
+    if isinstance(raw, dict) and required_loader_keys.issubset(raw):
+        if load_registry is None:
+            findings.append(_finding("LOADER_UNAVAILABLE", "canonical quality registry loader is unavailable"))
+        else:
+            try:
+                load_registry(path=registry_path, root=root, schema_path=schema_path)
+            except RegistryError as exc:
+                findings.append(_finding("SEMANTIC_INVALID", str(exc)))
 
     entries = raw.get("entries", []) if isinstance(raw, dict) else []
     if not isinstance(entries, list):
