@@ -257,7 +257,7 @@ Review.
     write(
         root,
         ".github/workflows/ci.yml",
-        "merge_group:\npull_request:\npython-lint:\npython-tests:\npython-coverage-floors:\narchitecture:\nfrontend:\nCI gate (all jobs green)\nruff check .\ncoverage report -m\nnpm test\nnpm run test:browser\nnpm run build\n",
+        "merge_group:\npull_request:\npython-lint:\npython-tests:\npython-coverage-floors:\narchitecture:\nfrontend:\nCI gate (all jobs green)\nruff check .\ncoverage report -m\nnpm test\nnpm run test:browser\nnpm run build\nqe_gate.py --json\n",
     )
     write(
         root,
@@ -624,3 +624,10 @@ def test_hook_command_with_unterminated_shell_quote_is_rejected(tmp_path: Path) 
     )
     write(tmp_path, ".claude/settings.json", json.dumps(settings))
     assert any("invalid shell quoting" in item for item in ScaffoldValidator(tmp_path).validate())
+
+
+def test_ci_workflow_requires_the_json_qe_gate(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    workflow = (tmp_path / ".github/workflows/ci.yml").read_text()
+    write(tmp_path, ".github/workflows/ci.yml", workflow.replace("qe_gate.py --json\\n", ""))
+    assert any("qe_gate.py --json" in item for item in ScaffoldValidator(tmp_path).validate())

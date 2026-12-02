@@ -608,7 +608,7 @@ class ScaffoldValidator:
             "merge_group:", "pull_request:", "python-lint:", "python-tests:",
             "python-coverage-floors:", "architecture:", "frontend:",
             "CI gate (all jobs green)", "ruff check .", "coverage report -m",
-            "npm test", "npm run test:browser", "npm run build",
+            "npm test", "npm run test:browser", "npm run build", "qe_gate.py --json",
         ):
             if token not in source:
                 self.error(relative, f"repository quality-gate contract is missing: {token}")
