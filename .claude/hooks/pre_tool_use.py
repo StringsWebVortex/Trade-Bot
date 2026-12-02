@@ -60,6 +60,7 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         ".claude/hooks",
         ".github/workflows",
         ".github/CODEOWNERS",
+        "CODEOWNERS",
         ".mcp.json",
         "CLAUDE.md",
         "config/command_policy.json",
