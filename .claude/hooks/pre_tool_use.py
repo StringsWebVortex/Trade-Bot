@@ -100,13 +100,6 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "requirements-pyre.txt",
         ".python-version",
         "config/quality_registry.d",
-        "CONTRIBUTING.md",
-        "Dockerfile",
-        "pyproject.toml",
-        "requirements.txt",
-        "requirements-dev.txt",
-        "requirements-pyre.txt",
-        ".python-version",
         "tests/claude/test_scaffold_validator.py",
         "tests/agent_control",
         "tests/test_ci_diagnostics.py",
@@ -159,9 +152,7 @@ def _repo_matches(data: dict[str, Any]) -> bool:
         match = re.search(r"github\.com/(?:repos/)?([^/]+)/([^/#?]+)", value, re.IGNORECASE)
         if match:
             references.append(f"{match.group(1)}/{match.group(2)}".lower())
-    if not references or any(value != expected for value in references):
-        return False
-    return True
+    return bool(references) and all(value == expected for value in references)
 
 
 def _path_is_protected(value: str) -> bool:
