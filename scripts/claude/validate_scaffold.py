@@ -17,6 +17,17 @@ from typing import Any
 REPOSITORY_MARKERS = ("CLAUDE.md", ".claude/settings.json", "pyproject.toml")
 REQUIRED_FILES = (
     "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "CODEOWNERS",
+    "config/command_policy.json",
+    "config/command_policy.schema.json",
+    "config/observation_boundary.json",
+    "config/observation_boundary.schema.json",
+    "scripts/architecture/validate_arch.py",
+    "scripts/arch_gate.sh",
+    "config/arch_baseline.json",
+    "tests/test_arch_ignore_scoping.py",
+    "tests/test_crypto_architect_skill.py",
     ".claude/settings.json",
     ".claude/skills/quality-engineering/SKILL.md",
     ".claude/skills/quality-engineering/qe.config.json",
@@ -159,8 +170,9 @@ class ScaffoldValidator:
                 if name not in denied:
                     self.error(".claude/settings.json:permissions.deny", f"required denial {name!r} is missing")
             for name in ("Bash(./scripts/prfail --pr *)", "Bash(python3 scripts/apply_ci_patch.py *)",
-                         "mcp__github__get_file_contents", "mcp__github__create_or_update_file",
-                         "mcp__github__pull_request_read"):
+                         "mcp__github__get_file_contents", "mcp__github__search_code",
+                         "mcp__github__create_or_update_file", "mcp__github__create_branch",
+                         "mcp__github__create_pull_request", "mcp__github__pull_request_read"):
                 if name not in allowed:
                     self.error(".claude/settings.json:permissions.allow", f"required allow rule {name!r} is missing")
         for event, matchers in hooks.items():
@@ -194,6 +206,65 @@ class ScaffoldValidator:
                     for reference in references:
                         self.repo_file(reference, command_location)
 
+    def check_policy_configs(self) -> None:
+        pairs = (
+            ("config/command_policy.json", "config/command_policy.schema.json"),
+            ("config/observation_boundary.json", "config/observation_boundary.schema.json"),
+        )
+        instances: dict[str, dict[str, Any]] = {}
+        try:
+            import jsonschema
+        except ImportError:
+            self.error("config", "jsonschema is required for command and observation policy validation")
+            return
+        for instance_path, schema_path in pairs:
+            instance = self.read_json(instance_path)
+            schema = self.read_json(schema_path)
+            if instance is None or schema is None:
+                continue
+            instances[instance_path] = instance
+            try:
+                jsonschema.Draft202012Validator.check_schema(schema)
+                errors = sorted(
+                    jsonschema.Draft202012Validator(schema).iter_errors(instance),
+                    key=lambda error: (list(error.path), error.message),
+                )
+                for error in errors:
+                    location = "/".join(str(part) for part in error.path) or "<root>"
+                    self.error(instance_path, f"schema violation at {location}: {error.message}")
+            except (jsonschema.SchemaError, TypeError) as exc:
+                self.error(schema_path, f"invalid JSON Schema: {exc}")
+
+        command = instances.get("config/command_policy.json", {})
+        observation = instances.get("config/observation_boundary.json", {})
+        route = command.get("github_route", {}) if isinstance(command, dict) else {}
+        obs_route = observation.get("github_only_route", {}) if isinstance(observation, dict) else {}
+        repository = route.get("repository") if isinstance(route, dict) else None
+        if repository != "StringsWebVortex/Trade-Bot" or obs_route.get("repository") != repository:
+            self.error("config", "command and observation policies must authorize only StringsWebVortex/Trade-Bot")
+        if command.get("enforcement") != "block":
+            self.error("config/command_policy.json", "enforcement must remain fail-closed")
+        local = command.get("local_checks", {})
+        if not isinstance(local, dict) or local.get("enabled") is not False or local.get("github_only") is not True:
+            self.error("config/command_policy.json", "local checks must be disabled and GitHub Actions must be authoritative")
+        limits = observation.get("limits", {})
+        if not isinstance(limits, dict) or limits.get("max_source_lines", 0) > 80:
+            self.error("config/observation_boundary.json", "source reads must remain capped at 80 lines")
+        if observation.get("max_read_lines", 0) > 80:
+            self.error("config/observation_boundary.json", "native read limit must remain capped at 80 lines")
+        paths = observation.get("protected_boundary_paths", [])
+        for required in ("CODEOWNERS", ".claude/settings.json", "config/command_policy.json",
+                         "config/observation_boundary.json", ".github/workflows", "src/agent_control"):
+            if required not in paths:
+                self.error("config/observation_boundary.json", f"protected path {required!r} is missing")
+        patterns = observation.get("mcp_read_tool_patterns", [])
+        if not any(isinstance(item, str) and item == "get_file_contents$" for item in patterns):
+            self.error("config/observation_boundary.json", "bounded GitHub file-read tool pattern is missing")
+        allowed = command.get("ci_log_access", {}).get("allowed_patterns", [])
+        expected = r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$"
+        if expected not in allowed:
+            self.error("config/command_policy.json", "only the exact prfail command may retrieve CI diagnostics")
+
     def check_agents(self) -> None:
         directory = self.root / ".claude/agents"
         if not directory.is_dir():
@@ -212,6 +283,27 @@ class ScaffoldValidator:
             if name and name in seen:
                 self.error(relative, f"duplicate agent name: {name}")
             seen.add(name)
+            tools = {item.strip() for item in metadata.get("tools", "").split(",") if item.strip()}
+            allowed_tools = {
+                "Bash", "mcp__github__get_file_contents", "mcp__github__search_code",
+                "mcp__github__pull_request_read", "mcp__github__create_or_update_file",
+                "mcp__github__create_branch", "mcp__github__create_pull_request",
+            }
+            for tool in sorted(tools - allowed_tools):
+                self.error(relative, f"agent tool {tool!r} is outside the GitHub-only allowlist")
+            write_tools = {"mcp__github__create_or_update_file", "mcp__github__create_branch"}
+            read_only = {"explorer", "auditor", "async-security-reviewer", "test-runner", "context-gatherer", "reviewer"}
+            if name in read_only and tools & write_tools:
+                self.error(relative, "read-only agent must not receive GitHub write tools")
+            if name in {"fixer", "debugger", "editor"} and not write_tools.issubset(tools):
+                self.error(relative, "write-capable agent must receive feature-branch and file-write tools")
+            if "Bash" in tools:
+                body = path.read_text(encoding="utf-8").split("---", 2)[-1].lower()
+                if "./scripts/prfail --pr" not in body:
+                    self.error(relative, "Bash-capable agent must be restricted to the prfail report route")
+                for forbidden in ("scripts/check.sh", "scripts/audit.sh", "pytest ", "ruff check", "mypy ", "npm run", "git commit", "git push"):
+                    if forbidden in body:
+                        self.error(relative, f"Bash-capable agent references forbidden local command {forbidden!r}")
 
     def check_skill(self) -> None:
         relative = ".claude/skills/quality-engineering/SKILL.md"
@@ -333,6 +425,7 @@ class ScaffoldValidator:
     def validate(self) -> list[str]:
         self.check_required_files()
         self.check_settings()
+        self.check_policy_configs()
         self.check_agents()
         self.check_skill()
         self.check_qe_config()
