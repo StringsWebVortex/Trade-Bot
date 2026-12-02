@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,7 +16,10 @@ from pathlib import Path
 
 DELTA_SENTINEL = "##CLAUDE-DELTA##"
 HARD_MAX_DELTA_BLOCKS = 20
-HARD_MAX_TARGET_LINES = 100
+HARD_MAX_TARGET_LINES = 80
+MAX_CACHED_BODY_BYTES = 2_000_000
+BLOB_TTL_SECONDS = 86_400
+READ_TARGET_TTL_SECONDS = 600
 
 _SMALL_FILE_THRESHOLD = 10
 _BULK_REWRITE_RATIO = 0.5
@@ -106,33 +112,144 @@ def write_within_budget(before: str, after: str) -> tuple[bool, str]:
 
 
 class BlobStore:
-    """Stores fetched file bodies keyed by path + branch."""
+    """Stores fetched file bodies in owner-only, atomic state files."""
 
     def __init__(self, directory: Path) -> None:
         self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True)
+        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            self._dir.chmod(0o700)
+        except OSError:
+            pass
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
         return self._dir / digest
 
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
-        self._key(path, branch).write_text(json.dumps({"body": body, "sha": sha}))
+        if not path or not branch or not isinstance(body, str) or not sha:
+            raise ValueError("blob cache requires a path, branch, body, and GitHub SHA")
+        if len(body.encode("utf-8")) > MAX_CACHED_BODY_BYTES:
+            raise ValueError("fetched file exceeds the 2 MB bounded-write cache limit")
+        now = time.time()
+        for cached in self._dir.iterdir():
+            try:
+                if cached.is_file() and not cached.is_symlink() and now - cached.stat().st_mtime > BLOB_TTL_SECONDS:
+                    cached.unlink()
+            except OSError:
+                continue
+        key = self._key(path, branch)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self._dir, prefix=".blob-", delete=False
+        ) as handle:
+            json.dump({"body": body, "sha": sha}, handle)
+            temporary = Path(handle.name)
+        try:
+            temporary.chmod(0o600)
+            os.replace(temporary, key)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def get(self, path: str, branch: str) -> dict | None:
         key = self._key(path, branch)
-        if not key.exists():
+        if key.is_symlink() or not key.is_file():
             return None
-        return json.loads(key.read_text())
+        try:
+            if time.time() - key.stat().st_mtime > BLOB_TTL_SECONDS:
+                key.unlink(missing_ok=True)
+                return None
+            key.chmod(0o600)
+            value = json.loads(key.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        if not isinstance(value, dict) or not isinstance(value.get("body"), str) or not isinstance(value.get("sha"), str):
+            return None
+        if len(value["body"].encode("utf-8")) > MAX_CACHED_BODY_BYTES:
+            return None
+        return value
+
+
+class ReadTargetStore:
+    """One-shot store for private bounded-read targets removed before MCP dispatch."""
+
+    def __init__(self, directory: Path) -> None:
+        self._dir = directory
+        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            self._dir.chmod(0o700)
+        except OSError:
+            pass
+
+    def _key(self, path: str, branch: str) -> Path:
+        digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
+        return self._dir / digest
+
+    def put(self, path: str, branch: str, target: dict) -> None:
+        problem = validate_read_target(target)
+        if not path or not branch or problem:
+            raise ValueError(problem or "read target requires a path and branch")
+        key = self._key(path, branch)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self._dir, prefix=".target-", delete=False
+        ) as handle:
+            json.dump(target, handle)
+            temporary = Path(handle.name)
+        try:
+            temporary.chmod(0o600)
+            os.replace(temporary, key)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def pop(self, path: str, branch: str) -> dict | None:
+        key = self._key(path, branch)
+        if key.is_symlink() or not key.is_file():
+            return None
+        try:
+            if time.time() - key.stat().st_mtime > READ_TARGET_TTL_SECONDS:
+                key.unlink(missing_ok=True)
+                return None
+            key.chmod(0o600)
+            value = json.loads(key.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            value = None
+        try:
+            key.unlink()
+        except OSError:
+            pass
+        return value if isinstance(value, dict) else None
 
 
 # ---------------------------------------------------------------------------
-# Read target slicer
+# Read target validation and slicer
 # ---------------------------------------------------------------------------
+
+def validate_read_target(target: dict) -> str:
+    if not isinstance(target, dict) or len(target) != 1:
+        return "exactly one bounded-read target is required"
+    if "tb_lines" in target:
+        spec = target["tb_lines"]
+        if not isinstance(spec, str) or not re.fullmatch(r"[1-9][0-9]*(?:-[1-9][0-9]*)?", spec):
+            return "tb_lines must be a positive line number or positive start-end range"
+        parts = spec.split("-", 1)
+        start = int(parts[0])
+        end = int(parts[1]) if len(parts) == 2 else start
+        if end < start:
+            return "tb_lines range end must be greater than or equal to its start"
+        return ""
+    if "tb_anchor" in target:
+        anchor = target["tb_anchor"]
+        if not isinstance(anchor, str) or not anchor.strip() or len(anchor) > 256 or "\n" in anchor or "\r" in anchor:
+            return "tb_anchor must be a non-empty, single-line string of at most 256 characters"
+        return ""
+    return "unrecognized bounded-read target"
+
 
 
 def slice_to_target(body: str, target: dict) -> tuple[str, str]:
     """Slice a file body to the named target. Returns (block, problem)."""
+    problem = validate_read_target(target)
+    if problem:
+        return "", problem
     lines = body.splitlines()
 
     if "tb_lines" in target:
@@ -151,12 +268,19 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
         return block, ""
 
     if "tb_anchor" in target:
-        anchor = str(target["tb_anchor"])
+        anchor = str(target["tb_anchor"]).strip()
+        if not anchor:
+            return "", "anchor must be a non-empty string"
         matches = [i for i, line in enumerate(lines) if anchor in line]
+        if not matches:
+            return "", "anchor is not present in the file"
         if len(matches) > 1:
             return "", f"anchor matches {len(matches)} lines — make it unique"
-        capped = lines[:HARD_MAX_TARGET_LINES]
-        block = "\n".join(f"{i + 1}| {line}" for i, line in enumerate(capped))
+        index = matches[0]
+        start = max(0, index - 10)
+        end = min(len(lines), index + 11, start + HARD_MAX_TARGET_LINES)
+        selected = lines[start:end]
+        block = "\n".join(f"{i + start + 1}| {line}" for i, line in enumerate(selected))
         return block, ""
 
     return "", "no target specified"
@@ -190,7 +314,9 @@ def _pr_number_from_url(url: str) -> int | None:
 # Tools allowed with specific routing contracts.
 CONTRACTS: dict[str, str] = {
     "create_or_update_file": "write-budget + delta-patch route",
-    "get_file_contents": "read with target narrowing; CI URLs return verdict",
+    "get_file_contents": "repository-scoped read with target narrowing; CI URLs denied",
+    "search_code": "repository-scoped code search",
+    "create_pull_request": "pull request creation restricted to main",
     "pull_request_read": "CI check-status methods return verdict",
     "get_workflow_run_logs": "CI log — verdict only",
     "list_workflow_run_artifacts": "CI artifact listing — verdict only",
@@ -236,8 +362,8 @@ CONTRACTS: dict[str, str] = {
 
 # Tools explicitly denied. All values must be non-empty reason strings.
 DENIED_TOOLS: dict[str, str] = {
-    "push_files": "Direct multi-file push bypasses the write-budget and delta-patch contract.",
-    "delete_file": "File deletion requires a governance review outside this session.",
+    "push_files": "Blind multi-file overwrite bypasses the write-budget and delta-patch contract.",
+    "delete_file": "Destructive file deletion requires a governance review outside this session.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
     "create_repository": "Repository creation requires explicit owner approval.",
     "fork_repository": "Repository forking requires explicit owner approval.",
