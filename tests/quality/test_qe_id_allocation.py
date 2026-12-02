@@ -139,6 +139,13 @@ class TestIdAllocation:
         assert "already exists on refs/heads/other" in captured.err
 
 
+    def test_an_explicit_id_already_in_the_working_tree_is_refused(self, monkeypatch, capsys):
+        monkeypatch.setattr(refs, "_git", fake_git({}))
+        code = scaffold.main(_argv(entry_id="REG-0001"))
+        captured = capsys.readouterr()
+        assert code == 1
+        assert "already exists on the working tree" in captured.err
+
     def test_next_id_uses_prefix_widths_and_refuses_overflow(self):
         assert scaffold.next_id({}, "INV-") == "INV-001"
         assert scaffold.next_id({}, "REG-") == "REG-0001"
