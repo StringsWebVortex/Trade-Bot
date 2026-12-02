@@ -9,7 +9,7 @@ Agents: grep section headers or read by line range; never read the whole file.
 - Branch: codex/pr559-agent-scaffold-hardening
 - Commit: c2305900
 - Deep reference: `codebase-analysis-docs/CODEBASE_KNOWLEDGE.md` (manual, architecture-level)
-- File inventory: `codebase-analysis-docs/FILE_INDEX.md` (SHA8, 1315 tracked paths)
+- File inventory: `codebase-analysis-docs/FILE_INDEX.md` (tracked-path inventory)
 - API detail: `codebase-analysis-docs/API_REFERENCE.md`
 - Chunk ranges: `codebase-analysis-docs/CHUNK_INDEX.md`
 
