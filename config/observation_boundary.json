@@ -67,7 +67,20 @@
     "tests/test_arch_ignore_scoping.py",
     "tests/test_arch_baseline_is_current.py",
     "tests/test_law12_cipher_suite_pattern.py",
-    "tests/test_crypto_architect_skill.py"
+    "tests/test_crypto_architect_skill.py",
+    "config/command_policy.schema.json",
+    "config/observation_boundary.schema.json",
+    "config/quality_registry.d",
+    "scripts/claude",
+    "tests/claude/test_scaffold_validator.py",
+    "tests/agent_control",
+    "CONTRIBUTING.md",
+    "Dockerfile",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "requirements-pyre.txt",
+    ".python-version"
   ],
   "policy": {
     "changed_local_source": "diff_first",
