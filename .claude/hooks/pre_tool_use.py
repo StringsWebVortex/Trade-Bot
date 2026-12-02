@@ -115,17 +115,33 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
         return f"GitHub MCP repository must be explicitly scoped to {_REPO_EXPECTED}; got {repo or 'no repository'}."
     url = tool_input.get("url")
     if isinstance(url, str):
-        match = re.search(r"github\.com/([^/\s]+)/([^/#?\s]+)", url, re.IGNORECASE)
+        api_match = re.search(r"github\\.com/repos/([^/\\s]+)/([^/#?\\s]+)", url, re.IGNORECASE)
+        web_match = re.search(r"github\\.com/([^/\\s]+)/([^/#?\\s]+)", url, re.IGNORECASE)
+        match = api_match or web_match
         if match:
             from_url = f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
             if from_url.lower() != _REPO_EXPECTED.lower():
                 return f"GitHub MCP repository must be {_REPO_EXPECTED}; URL targets {from_url}."
     query = tool_input.get("query")
     if isinstance(query, str):
-        for match in re.finditer(r"(?:^|\s)repo:([^\s]+)", query, re.IGNORECASE):
+        for match in re.finditer(r"(?:^|\\s)repo:([^\\s]+)", query, re.IGNORECASE):
             if match.group(1).lower() != _REPO_EXPECTED.lower():
                 return f"Search query conflicts with the required repository {_REPO_EXPECTED}."
     return ""
+
+
+def _allow() -> dict[str, str]:
+    return {"permissionDecision": "allow"}
+
+
+def _deny(reason: str) -> dict[str, str]:
+    return {"permissionDecision": "deny", "permissionDecisionReason": reason}
+
+
+def _enforcement(policy: dict[str, Any]) -> str:
+    """Return the repository-owned enforcement mode; environment overrides are ignored."""
+    value = policy.get("enforcement", "block")
+    return value if value in {"block", "warn"} else "block"
 
 
 def _normal_path(value: Any) -> str:
@@ -445,9 +461,6 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         return _GITHUB_ONLY
     if _IMPORT_ERROR:
         return _IMPORT_ERROR
-    protected = _protected_boundary_violation(event)
-    if protected:
-        return protected
     read_reason = _read_boundary_violation(event)
     if read_reason:
         return read_reason
@@ -457,6 +470,9 @@ def _github_route_violation(event: dict[str, Any]) -> str:
             decision = _route_task(tool_input)
             return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
         if tool_name == "Bash":
+            protected = _protected_boundary_violation(event)
+            if protected:
+                return protected
             policy = _load_policy()
             decision = _route_bash(tool_input, policy)
             if decision["permissionDecision"] == "allow":
@@ -474,9 +490,12 @@ def _github_route_violation(event: dict[str, Any]) -> str:
         return ghc.DENIED_TOOLS[base_tool]
     if _CI_TOOL_RE.search(base_tool) or base_tool in {"get_workflow_run_logs", "list_workflow_run_artifacts"}:
         return _get_ci_verdict(_extract_pr_hint(tool_input))
+    if base_tool == "create_or_update_file":
+        protected = _protected_boundary_violation(event)
+        if protected:
+            return protected
     decision = _route_github_tool(base_tool, tool_input, strict=False)
     return "" if decision["permissionDecision"] == "allow" else decision["permissionDecisionReason"]
-
 
 def _violations(event: dict[str, Any], policy: dict[str, Any]) -> list[str]:
     violations: list[str] = []
