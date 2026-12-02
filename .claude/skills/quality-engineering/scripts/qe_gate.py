@@ -179,6 +179,18 @@ def _validate_plan(plan: dict) -> tuple[bool, str]:
         location = "/".join(str(part) for part in first.path) or "<root>"
         return False, f"plan schema violation at {location}: {first.message} ({len(errors)} error(s))"
 
+    sys.path.insert(0, str(_REPO / "src"))
+    try:
+        from quality.registry import load_registry
+        registry = load_registry()
+    except Exception as exc:
+        return False, f"cannot validate plan against the quality registry: {exc}"
+    declared_test_types = set(registry.test_types)
+    for index, verification in enumerate(plan["verification"]):
+        test_type = verification["test_type"]
+        if test_type not in declared_test_types:
+            return False, f"verification[{index}] uses undeclared test_type {test_type!r}"
+
     if plan["change_class"] == "defect_fix":
         has_new_regression = any(
             requirement["new"] and requirement["id"].startswith("REG-")
