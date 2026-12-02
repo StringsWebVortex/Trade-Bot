@@ -39,7 +39,10 @@ step() {
 
 if [ "$TARGET" = "backend" ] || [ "$TARGET" = "all" ]; then
   have ruff   && step "ruff"   ruff_check   "$BACKEND" ruff check . --output-format=concise
-  if have mypy; then step "mypy" mypy_check "$BACKEND" mypy . --ignore-missing-imports --no-error-summary; fi
+  if have mypy; then step "mypy" mypy_check "$BACKEND" mypy src common kg orchestrator rag_mongo review tools --ignore-missing-imports --no-error-summary; fi
+  step "scaffold" scaffold_validate "$BACKEND" python scripts/claude/validate_scaffold.py
+  step "quality evidence" qe_gate "$BACKEND" python .claude/skills/quality-engineering/scripts/qe_gate.py --json
+  step "architecture" arch_gate "$BACKEND" env ARCH_PYTHON=python bash scripts/arch_gate.sh --sarif "$LOGDIR/architecture.sarif"
   if have uv; then
     step "pytest" pytest_run "$BACKEND" env PYTHONASYNCIODEBUG=1 uv run --frozen pytest -q --tb=short -x -rf -W default::RuntimeWarning "${EXTRA[@]+"${EXTRA[@]}"}"
   elif have pytest; then
