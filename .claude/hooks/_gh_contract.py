@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,9 @@ from pathlib import Path
 DELTA_SENTINEL = "##CLAUDE-DELTA##"
 HARD_MAX_DELTA_BLOCKS = 20
 HARD_MAX_TARGET_LINES = 80
+MAX_CACHED_BODY_BYTES = 2_000_000
+BLOB_TTL_SECONDS = 86_400
+READ_TARGET_TTL_SECONDS = 600
 
 _SMALL_FILE_THRESHOLD = 10
 _BULK_REWRITE_RATIO = 0.5
@@ -125,6 +129,15 @@ class BlobStore:
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
         if not path or not branch or not isinstance(body, str) or not sha:
             raise ValueError("blob cache requires a path, branch, body, and GitHub SHA")
+        if len(body.encode("utf-8")) > MAX_CACHED_BODY_BYTES:
+            raise ValueError("fetched file exceeds the 2 MB bounded-write cache limit")
+        now = time.time()
+        for cached in self._dir.iterdir():
+            try:
+                if cached.is_file() and not cached.is_symlink() and now - cached.stat().st_mtime > BLOB_TTL_SECONDS:
+                    cached.unlink()
+            except OSError:
+                continue
         key = self._key(path, branch)
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=self._dir, prefix=".blob-", delete=False
@@ -142,11 +155,16 @@ class BlobStore:
         if key.is_symlink() or not key.is_file():
             return None
         try:
+            if time.time() - key.stat().st_mtime > BLOB_TTL_SECONDS:
+                key.unlink(missing_ok=True)
+                return None
             key.chmod(0o600)
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
         if not isinstance(value, dict) or not isinstance(value.get("body"), str) or not isinstance(value.get("sha"), str):
+            return None
+        if len(value["body"].encode("utf-8")) > MAX_CACHED_BODY_BYTES:
             return None
         return value
 
@@ -187,6 +205,9 @@ class ReadTargetStore:
         if key.is_symlink() or not key.is_file():
             return None
         try:
+            if time.time() - key.stat().st_mtime > READ_TARGET_TTL_SECONDS:
+                key.unlink(missing_ok=True)
+                return None
             key.chmod(0o600)
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
