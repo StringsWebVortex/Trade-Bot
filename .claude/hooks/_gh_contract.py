@@ -123,7 +123,42 @@ class BlobStore:
         key = self._key(path, branch)
         if not key.exists():
             return None
-        return json.loads(key.read_text())
+        try:
+            value = json.loads(key.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return value if isinstance(value, dict) else None
+
+
+class ReadTargetStore:
+    """One-shot store for private tb_ read targets removed before MCP dispatch."""
+
+    def __init__(self, directory: Path) -> None:
+        self._dir = directory
+        self._dir.mkdir(parents=True, exist_ok=True)
+
+    def _key(self, path: str, branch: str) -> Path:
+        digest = hashlib.sha256(f"{path}\\x00{branch}".encode()).hexdigest()
+        return self._dir / digest
+
+    def put(self, path: str, branch: str, target: dict) -> None:
+        if set(target) not in ({"tb_lines"}, {"tb_anchor"}):
+            raise ValueError("exactly one supported bounded-read target is required")
+        temporary = self._key(path, branch).with_suffix(".tmp")
+        temporary.write_text(json.dumps(target), encoding="utf-8")
+        temporary.replace(self._key(path, branch))
+
+    def pop(self, path: str, branch: str) -> dict | None:
+        key = self._key(path, branch)
+        try:
+            value = json.loads(key.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        try:
+            key.unlink()
+        except OSError:
+            pass
+        return value if isinstance(value, dict) else None
 
 
 # ---------------------------------------------------------------------------
