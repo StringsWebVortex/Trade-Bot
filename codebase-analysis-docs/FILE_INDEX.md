@@ -13,56 +13,56 @@ Index version 1.0.1. Architecture/chunk baseline HEAD 9128e3da8b9542efef5c89706b
 
 | # | Priority | Path | Type | Lines | SHA8 | Why it matters |
 | ---: | --- | --- | --- | ---: | --- | --- |
-
 | 1 | P0 | .github/workflows/ci-diagnostics.yml | YAML | 45 | 6fa5fcf4 | SHA-bound CI diagnostics collector |
 | 2 | P0 | .github/workflows/ci.yml | YAML | 415 | 2abf41de | CI jobs and gate composition |
-| 3 | P0 | CLAUDE.md | Markdown | 744 | 80d7bfb3 | Architecture, quality, CI and project policy |
-| 4 | P0 | Dockerfile | Other text/source | 150 | a1926964 | Container runtime, identity, healthcheck and entrypoint |
-| 5 | P0 | Makefile | Other text/source | 46 | 9544ed34 | Developer commands governed by repository policy |
-| 6 | P0 | README.md | Markdown | 469 | e038e637 | Purpose, usage and declared architecture |
-| 7 | P0 | config/architecture_layers.json | JSON | 78 | 734d6397 | Enforced import layering |
-| 8 | P0 | config/command_policy.json | JSON | 165 | 26cd52dc | Tool command and CI observation policy |
-| 9 | P0 | config/horizons.yaml | YAML | 53 | 2ede87ec | Auxiliary prediction horizon definitions |
-| 10 | P0 | config/math_registry.json | JSON | 1859 | acf5f447 | Mathematical object registry |
-| 11 | P0 | config/quality_registry.json | JSON | 10802 | e8b82700 | Requirements, regressions and deciding tests |
-| 12 | P0 | config/risk.yaml | YAML | 26 | 3cd32e5e | Horizon/intelligence risk, distinct from core Settings |
-| 13 | P0 | docker-compose.yml | YAML | 106 | eee4d6b9 | API/Timescale/optional-worker composition |
-| 14 | P0 | docs/quality/CI_GATE_ARCHITECTURE.md | Markdown | 255 | 62e800fb | CI gates |
-| 15 | P0 | docs/runtime/RUNTIME_PLATFORM.md | Markdown | 327 | e2e2bf58 | Runtime control plane architecture |
-| 16 | P0 | docs/security/THREAT_MODEL.md | Markdown | 341 | ab52c113 | Threat model |
-| 17 | P0 | docs/terminal/ARCHITECTURE.md | Markdown | 219 | 72472191 | Terminal/workspace architecture; historical baseline clearly labeled |
-| 18 | P0 | frontend/package.json | JSON | 47 | d63ddf52 | Node toolchain and frontend scripts |
-| 19 | P0 | frontend/src/App.jsx | React JSX | 514 | 44d9a9ec | Dashboard composition |
-| 20 | P0 | frontend/src/hooks/useApi.js | JavaScript | 536 | 1f84e632 | HTTP and WebSocket client |
-| 21 | P0 | frontend/src/main.jsx | React JSX | 13 | 2a4613fa | React entrypoint |
-| 22 | P0 | pyproject.toml | TOML | 100 | f3afbdd8 | Python version, pytest/coverage and Ruff configuration |
-| 23 | P0 | requirements-dev.txt | Text | 22 | 78da51ef | Development/test dependencies |
-| 24 | P0 | requirements-optional.txt | Text | 43 | aba5af86 | Optional/lazy dependencies |
-| 25 | P0 | requirements.txt | Text | 96 | d8d7f348 | Runtime Python dependency source |
-| 26 | P0 | src/api/__main__.py | Python | 42 | f07796d2 | API entrypoint |
-| 27 | P0 | src/api/access_control.py | Python | 84 | 263fe5ed | Permission/role definitions |
-| 28 | P0 | src/api/auth.py | Python | 194 | d33bad47 | API key and role authentication |
-| 29 | P0 | src/api/main.py | Python | 4076 | 7924f1d7 | FastAPI lifecycle, REST and WebSocket routes |
-| 30 | P0 | src/config.py | Python | 1516 | c952f098 | Primary Pydantic settings and runtime config |
-| 31 | P0 | src/data/clock.py | Python | 125 | 768bcae5 | UTC and venue clock helpers |
-| 32 | P0 | src/data/fetcher.py | Python | 1294 | 0e7e3975 | CCXT data, retries, orderbook, reconnect |
-| 33 | P0 | src/data/storage.py | Python | 2237 | 41179623 | SQLite backend, schema and migrations |
-| 34 | P0 | src/data/timescale_storage.py | Python | 1634 | 0610eeb0 | Timescale backend |
-| 35 | P0 | src/engine/orchestrator.py | Python | 3886 | 6d89c44c | Main trading loop, tick, portfolio, retrain and position monitor |
-| 36 | P0 | src/engine/signal_engine.py | Python | 1926 | 4b2d9be9 | Per-timeframe signal computation |
-| 37 | P0 | src/execution/live.py | Python | 1632 | 80e76bb3 | Live executor boundary |
-| 38 | P0 | src/execution/order_fsm.py | Python | 375 | 14f635a5 | Order state machine and fill aggregation |
-| 39 | P0 | src/execution/unified_ledger.py | Python | 89 | 86392a2d | Cross-venue book ledger |
-| 40 | P0 | src/features/pipeline.py | Python | 1251 | 19402e5f | Features, labels and train/inference alignment |
-| 41 | P0 | src/intelligence/client.py | Python | 730 | 763444e0 | Provider aggregator and caches |
-| 42 | P0 | src/models/model_registry.py | Python | 173 | 96ae8c96 | Model bundle and promotion |
-| 43 | P0 | src/models/online_trainer.py | Python | 377 | e55987c8 | Online prediction/outcome learning |
-| 44 | P0 | src/models/trainer.py | Python | 1810 | fd444f83 | Training, CPCV/OOS metrics and artifact validation |
-| 45 | P0 | src/regime/detector.py | Python | 828 | 4ca13328 | HMM regime detector |
-| 46 | P0 | src/risk/gates.py | Python | 1313 | a36d8cb0 | Sequential trading gates and exits |
-| 47 | P0 | src/runtime/changes.py | Python | 807 | 174cc342 | Runtime change lifecycle and audit |
-| 48 | P0 | src/runtime/contracts.py | Python | 507 | 1cd648fb | Runtime state/action/capability contracts |
-| 49 | P0 | src/runtime/platform.py | Python | 145 | 1c7162da | Runtime composition root |
+| 3 | P0 | .claude/settings.json | JSON | 206 | 2cc6a667 | Active Claude permissions and lifecycle hooks |
+| 4 | P0 | CLAUDE.md | Markdown | 744 | 80d7bfb3 | Architecture, quality, CI and project policy |
+| 5 | P0 | Dockerfile | Other text/source | 150 | a1926964 | Container runtime, identity, healthcheck and entrypoint |
+| 6 | P0 | Makefile | Other text/source | 46 | 9544ed34 | Developer commands governed by repository policy |
+| 7 | P0 | README.md | Markdown | 469 | e038e637 | Purpose, usage and declared architecture |
+| 8 | P0 | config/architecture_layers.json | JSON | 78 | 734d6397 | Enforced import layering |
+| 9 | P0 | config/command_policy.json | JSON | 165 | 26cd52dc | Tool command and CI observation policy |
+| 10 | P0 | config/horizons.yaml | YAML | 53 | 2ede87ec | Auxiliary prediction horizon definitions |
+| 11 | P0 | config/math_registry.json | JSON | 1859 | acf5f447 | Mathematical object registry |
+| 12 | P0 | config/quality_registry.json | JSON | 10802 | e8b82700 | Requirements, regressions and deciding tests |
+| 13 | P0 | config/risk.yaml | YAML | 26 | 3cd32e5e | Horizon/intelligence risk, distinct from core Settings |
+| 14 | P0 | docker-compose.yml | YAML | 106 | eee4d6b9 | API/Timescale/optional-worker composition |
+| 15 | P0 | docs/quality/CI_GATE_ARCHITECTURE.md | Markdown | 255 | 62e800fb | CI gates |
+| 16 | P0 | docs/runtime/RUNTIME_PLATFORM.md | Markdown | 327 | e2e2bf58 | Runtime control plane architecture |
+| 17 | P0 | docs/security/THREAT_MODEL.md | Markdown | 341 | ab52c113 | Threat model |
+| 18 | P0 | docs/terminal/ARCHITECTURE.md | Markdown | 219 | 72472191 | Terminal/workspace architecture; historical baseline clearly labeled |
+| 19 | P0 | frontend/package.json | JSON | 47 | d63ddf52 | Node toolchain and frontend scripts |
+| 20 | P0 | frontend/src/App.jsx | React JSX | 514 | 44d9a9ec | Dashboard composition |
+| 21 | P0 | frontend/src/hooks/useApi.js | JavaScript | 536 | 1f84e632 | HTTP and WebSocket client |
+| 22 | P0 | frontend/src/main.jsx | React JSX | 13 | 2a4613fa | React entrypoint |
+| 23 | P0 | pyproject.toml | TOML | 100 | f3afbdd8 | Python version, pytest/coverage and Ruff configuration |
+| 24 | P0 | requirements-dev.txt | Text | 22 | 78da51ef | Development/test dependencies |
+| 25 | P0 | requirements-optional.txt | Text | 43 | aba5af86 | Optional/lazy dependencies |
+| 26 | P0 | requirements.txt | Text | 96 | d8d7f348 | Runtime Python dependency source |
+| 27 | P0 | src/api/__main__.py | Python | 42 | f07796d2 | API entrypoint |
+| 28 | P0 | src/api/access_control.py | Python | 84 | 263fe5ed | Permission/role definitions |
+| 29 | P0 | src/api/auth.py | Python | 194 | d33bad47 | API key and role authentication |
+| 30 | P0 | src/api/main.py | Python | 4076 | 7924f1d7 | FastAPI lifecycle, REST and WebSocket routes |
+| 31 | P0 | src/config.py | Python | 1516 | c952f098 | Primary Pydantic settings and runtime config |
+| 32 | P0 | src/data/clock.py | Python | 125 | 768bcae5 | UTC and venue clock helpers |
+| 33 | P0 | src/data/fetcher.py | Python | 1294 | 0e7e3975 | CCXT data, retries, orderbook, reconnect |
+| 34 | P0 | src/data/storage.py | Python | 2237 | 41179623 | SQLite backend, schema and migrations |
+| 35 | P0 | src/data/timescale_storage.py | Python | 1634 | 0610eeb0 | Timescale backend |
+| 36 | P0 | src/engine/orchestrator.py | Python | 3886 | 6d89c44c | Main trading loop, tick, portfolio, retrain and position monitor |
+| 37 | P0 | src/engine/signal_engine.py | Python | 1926 | 4b2d9be9 | Per-timeframe signal computation |
+| 38 | P0 | src/execution/live.py | Python | 1632 | 80e76bb3 | Live executor boundary |
+| 39 | P0 | src/execution/order_fsm.py | Python | 375 | 14f635a5 | Order state machine and fill aggregation |
+| 40 | P0 | src/execution/unified_ledger.py | Python | 89 | 86392a2d | Cross-venue book ledger |
+| 41 | P0 | src/features/pipeline.py | Python | 1251 | 19402e5f | Features, labels and train/inference alignment |
+| 42 | P0 | src/intelligence/client.py | Python | 730 | 763444e0 | Provider aggregator and caches |
+| 43 | P0 | src/models/model_registry.py | Python | 173 | 96ae8c96 | Model bundle and promotion |
+| 44 | P0 | src/models/online_trainer.py | Python | 377 | e55987c8 | Online prediction/outcome learning |
+| 45 | P0 | src/models/trainer.py | Python | 1810 | fd444f83 | Training, CPCV/OOS metrics and artifact validation |
+| 46 | P0 | src/regime/detector.py | Python | 828 | 4ca13328 | HMM regime detector |
+| 47 | P0 | src/risk/gates.py | Python | 1313 | a36d8cb0 | Sequential trading gates and exits |
+| 48 | P0 | src/runtime/changes.py | Python | 807 | 174cc342 | Runtime change lifecycle and audit |
+| 49 | P0 | src/runtime/contracts.py | Python | 507 | 1cd648fb | Runtime state/action/capability contracts |
+| 50 | P0 | src/runtime/platform.py | Python | 145 | 1c7162da | Runtime composition root |
 ## Complete tracked-file index
 
 | # | Priority | Path | Type | Lines | SHA8 | Notes |
@@ -1283,7 +1283,7 @@ Index version 1.0.1. Architecture/chunk baseline HEAD 9128e3da8b9542efef5c89706b
 | 1214 | P2 | .claude/hooks/quality_gate.py | Python | 27 | 2c809a53 |  |
 | 1215 | P2 | .claude/hooks/settings.json | JSON | 69 | b7f0a6f0 |  |
 | 1216 | P2 | .claude/hooks/task_lifecycle.py | Python | 35 | 74f6c16a |  |
-| 1217 | P2 | .claude/settings.json | JSON | 219 | 3d486023 |  |
+| 2 | P0 | .claude/settings.json | JSON | 206 | 2cc6a667 | Active Claude permissions and lifecycle hooks |
 | 1218 | P2 | .claude/skills/crypto-architect/references/blockchain.md | Markdown | 181 | 2d70217a |  |
 | 1219 | P2 | .claude/skills/crypto-architect/references/compliance.md | Markdown | 261 | bb2f02dd |  |
 | 1220 | P2 | .claude/skills/crypto-architect/references/defi.md | Markdown | 235 | 27d5381e |  |
