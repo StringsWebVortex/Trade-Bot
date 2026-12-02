@@ -259,8 +259,7 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     if not isinstance(path, str) or not path or body is None or len(target) != 1:
         return _wrap(
             {"error": "bounded GitHub file read withheld: target or file metadata missing"},
-            decision="block",
-            reason="The bounded-read contract could not be applied; raw file content was withheld.",
+            additional_context="The bounded-read contract could not be applied; raw file content was withheld.",
         )
     if sha:
         ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs").put(path, branch, body, sha)
@@ -268,8 +267,7 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     if error:
         return _wrap(
             {"error": f"bounded GitHub file read withheld: {error}"},
-            decision="block",
-            reason="The bounded-read target was ambiguous or invalid; raw file content was withheld.",
+            additional_context="The bounded-read target was ambiguous or invalid; raw file content was withheld.",
         )
     compacted = _redact_text(sliced)
     return _wrap(
@@ -278,12 +276,8 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     )
 
 
-def _wrap(output: Any, *, decision: str | None = None, reason: str | None = None, additional_context: str | None = None) -> dict:
+def _wrap(output: Any, *, additional_context: str | None = None) -> dict:
     specific: dict[str, Any] = {"hookEventName": "PostToolUse", "updatedToolOutput": output}
-    if decision:
-        specific["decision"] = decision
-    if reason:
-        specific["reason"] = reason
     if additional_context:
         specific["additionalContext"] = additional_context
     return {"hookSpecificOutput": specific}
@@ -338,7 +332,7 @@ def main() -> int:
         result = transform(payload)
     except Exception as exc:
         withheld = "[observation withheld: boundary processing failed; raw tool output is not exposed]"
-        result = _wrap(withheld, decision="block", reason=f"Observation boundary failed closed ({type(exc).__name__}).")
+        result = _wrap(withheld, additional_context=f"Observation boundary failed closed ({type(exc).__name__}); raw output was withheld.")
     print(json.dumps(result))
     return 0
 
