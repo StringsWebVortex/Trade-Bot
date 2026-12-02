@@ -295,7 +295,7 @@ class QualityRegistry:
 # --------------------------------------------------------------------------
 
 
-def _validate_against_schema(raw: dict[str, Any]) -> None:
+def _validate_against_schema(raw: dict[str, Any], schema_path: Path | None = None) -> None:
     """
     Structural validation. Skipped only if jsonschema is genuinely absent.
 
@@ -307,7 +307,8 @@ def _validate_against_schema(raw: dict[str, Any]) -> None:
     except ImportError:  # pragma: no cover - jsonschema is a declared dependency
         return
 
-    with SCHEMA_PATH.open(encoding="utf-8") as fh:
+    selected_schema = schema_path or SCHEMA_PATH
+    with selected_schema.open(encoding="utf-8") as fh:
         schema = json.load(fh)
 
     validator = jsonschema.Draft7Validator(schema)
@@ -536,22 +537,74 @@ def read_registry_document(path: Path | None = None) -> dict[str, Any]:
 
     overlay = target.with_suffix(".d")
     entries = raw.get("entries") if isinstance(raw, dict) else None
-    if not isinstance(entries, list) or not overlay.is_dir():
-        return raw  # nothing to join; a malformed base is the schema's to report
+    if not isinstance(entries, list):
+        if overlay.exists():
+            raise RegistryError(f"{target.name} must contain an entries array before overlays can be loaded")
+        return raw  # the schema reports the malformed base document
+    if not overlay.exists():
+        return raw
+    if overlay.is_symlink():
+        raise RegistryError(f"registry overlay directory {overlay} must not be a symlink")
+    try:
+        overlay_root = overlay.resolve(strict=True)
+    except OSError as exc:
+        raise RegistryError(f"cannot resolve registry overlay directory {overlay}: {exc}") from exc
+    if not overlay_root.is_dir():
+        raise RegistryError(f"registry overlay path {overlay} is not a directory")
+
     added: list[Any] = []
-    for entry_file in sorted(overlay.glob("*.json")):
+    for entry_file in sorted(overlay_root.glob("*.json")):
         label = f"{overlay.name}/{entry_file.name}"
+        if entry_file.is_symlink():
+            raise RegistryError(f"{label} must not be a symlink")
         try:
-            entry = json.loads(entry_file.read_text(encoding="utf-8"))
+            resolved_file = entry_file.resolve(strict=True)
+            resolved_file.relative_to(overlay_root)
+            entry = json.loads(resolved_file.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise RegistryError(f"{label} is not valid JSON: {exc}") from exc
+        except ValueError as exc:
+            raise RegistryError(f"{label} escapes the registry overlay directory") from exc
+        except OSError as exc:
+            raise RegistryError(f"{label} cannot be read: {exc}") from exc
         if not isinstance(entry, dict) or entry.get("id") != entry_file.stem:
             raise RegistryError(f"{label} must hold a single entry whose id is {entry_file.stem!r}")
         added.append(entry)
     return {**raw, "entries": [*entries, *added]}
 
 
-def load_registry(path: Path | None = None, root: Path | None = None) -> QualityRegistry:
+def validate_registry_document(
+    raw: dict[str, Any],
+    root: Path | None = None,
+    schema_path: Path | None = None,
+) -> QualityRegistry:
+    """Validate and index an already merged registry document."""
+    base = root or PROJECT_ROOT
+    try:
+        entries = tuple(RegistryEntry.from_dict(e) for e in raw["entries"])
+    except (KeyError, TypeError):
+        _validate_against_schema(raw, schema_path)
+        raise
+    _check_semantics(raw, entries, base)
+    _validate_against_schema(raw, schema_path)
+    return QualityRegistry(
+        registry_version=raw["registry_version"],
+        kind_definitions=dict(raw["kind_definitions"]),
+        status_definitions=dict(raw["status_definitions"]),
+        criticality_definitions=dict(raw["criticality_definitions"]),
+        test_types=dict(raw["test_types"]),
+        subsystems=tuple(raw["subsystems"]),
+        phases=dict(raw["phases"]),
+        entries=entries,
+        _by_id={e.id: e for e in entries},
+    )
+
+
+def load_registry(
+    path: Path | None = None,
+    root: Path | None = None,
+    schema_path: Path | None = None,
+) -> QualityRegistry:
     """
     Read, validate and index the registry.
 
@@ -565,42 +618,7 @@ def load_registry(path: Path | None = None, root: Path | None = None) -> Quality
     """
     base = root or PROJECT_ROOT
     raw = read_registry_document(path)
-
-    # Semantics before schema, which looks backwards and is deliberate.
-    #
-    # The schema now carries the cross-field rules too (a verified entry names
-    # a test, a critical entry is never waived), so an offending file is
-    # refused either way -- that redundancy is the point, because a tool that
-    # reads the registry without importing this module still sees the rules.
-    # What differs is the *message*. The schema says "'waiver' is a required
-    # property"; the check below says a waiver and status 'accepted_gap' go
-    # together, and names the entry. The second is what somebody can act on,
-    # so it is given the chance to speak first.
-    #
-    # Shape errors -- an unknown property, a malformed id -- have no semantic
-    # check to catch them and still surface from the schema below.
-    try:
-        entries = tuple(RegistryEntry.from_dict(e) for e in raw["entries"])
-    except (KeyError, TypeError):
-        # Malformed enough that the dataclasses cannot be built: let the
-        # schema produce the structural diagnosis, which will be better.
-        _validate_against_schema(raw)
-        raise
-
-    _check_semantics(raw, entries, base)
-    _validate_against_schema(raw)
-
-    return QualityRegistry(
-        registry_version=raw["registry_version"],
-        kind_definitions=dict(raw["kind_definitions"]),
-        status_definitions=dict(raw["status_definitions"]),
-        criticality_definitions=dict(raw["criticality_definitions"]),
-        test_types=dict(raw["test_types"]),
-        subsystems=tuple(raw["subsystems"]),
-        phases=dict(raw["phases"]),
-        entries=entries,
-        _by_id={e.id: e for e in entries},
-    )
+    return validate_registry_document(raw, root=base, schema_path=schema_path)
 
 
 @lru_cache(maxsize=1)
