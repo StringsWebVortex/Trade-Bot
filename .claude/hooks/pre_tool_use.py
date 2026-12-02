@@ -115,8 +115,8 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
         return f"GitHub MCP repository must be explicitly scoped to {_REPO_EXPECTED}; got {repo or 'no repository'}."
     url = tool_input.get("url")
     if isinstance(url, str):
-        api_match = re.search(r"github\\.com/repos/([^/\\s]+)/([^/#?\\s]+)", url, re.IGNORECASE)
-        web_match = re.search(r"github\\.com/([^/\\s]+)/([^/#?\\s]+)", url, re.IGNORECASE)
+        api_match = re.search(r"github\.com/repos/([^/\s]+)/([^/#?\s]+)", url, re.IGNORECASE)
+        web_match = re.search(r"github\.com/([^/\s]+)/([^/#?\s]+)", url, re.IGNORECASE)
         match = api_match or web_match
         if match:
             from_url = f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
@@ -124,7 +124,7 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
                 return f"GitHub MCP repository must be {_REPO_EXPECTED}; URL targets {from_url}."
     query = tool_input.get("query")
     if isinstance(query, str):
-        for match in re.finditer(r"(?:^|\\s)repo:([^\\s]+)", query, re.IGNORECASE):
+        for match in re.finditer(r"(?:^|\s)repo:([^\s]+)", query, re.IGNORECASE):
             if match.group(1).lower() != _REPO_EXPECTED.lower():
                 return f"Search query conflicts with the required repository {_REPO_EXPECTED}."
     return ""
