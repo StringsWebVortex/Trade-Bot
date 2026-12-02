@@ -111,16 +111,23 @@ def write_within_budget(before: str, after: str) -> tuple[bool, str]:
 # ---------------------------------------------------------------------------
 
 
+def _prepare_private_directory(directory: Path) -> Path:
+    """Create a private state directory without following symlinked path components."""
+    absolute = directory.absolute()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if directory.is_symlink() or directory.resolve(strict=True) != absolute:
+        raise ValueError(f"agent state directory must not contain symlinks: {directory}")
+    if not directory.is_dir():
+        raise ValueError(f"agent state path is not a directory: {directory}")
+    directory.chmod(0o700)
+    return directory
+
+
 class BlobStore:
     """Stores fetched file bodies in owner-only, atomic state files."""
 
     def __init__(self, directory: Path) -> None:
-        self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            self._dir.chmod(0o700)
-        except OSError:
-            pass
+        self._dir = _prepare_private_directory(directory)
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
