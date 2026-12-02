@@ -281,7 +281,7 @@ CONTRACTS: dict[str, str] = {
 # Tools explicitly denied. All values must be non-empty reason strings.
 DENIED_TOOLS: dict[str, str] = {
     "push_files": "Blind multi-file overwrite bypasses the write-budget and delta-patch contract.",
-    "delete_file": "File deletion requires a governance review outside this session.",
+    "delete_file": "Destructive file deletion requires a governance review outside this session.",
     "merge_pull_request": "PR merges are a human-only action; no automated merge is permitted.",
     "create_repository": "Repository creation requires explicit owner approval.",
     "fork_repository": "Repository forking requires explicit owner approval.",
