@@ -26,10 +26,8 @@ import pytest
 
 VALIDATOR = (
     Path(__file__).resolve().parent.parent
-    / ".claude"
-    / "skills"
-    / "crypto-architect"
     / "scripts"
+    / "architecture"
     / "validate_arch.py"
 )
 
