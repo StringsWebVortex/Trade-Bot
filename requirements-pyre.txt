@@ -1,0 +1,3 @@
+# Pyre runs on the same supported interpreter as the project.
+-r requirements.txt
+-r requirements-dev.txt
