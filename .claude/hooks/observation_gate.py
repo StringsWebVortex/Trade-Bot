@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,6 +38,24 @@ _ERROR_KEYWORDS = ("ERROR", "FAIL", "Warning", "Exception", "Traceback", "Error"
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def tool_name(event: dict) -> str:
+    return str(event.get("tool_name", ""))
+
+
+def _git_diff_for_path(path: str) -> str:
+    result = subprocess.run(
+        ["git", "diff", "--no-ext-diff", "--", path],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "git diff failed")
+    return result.stdout
 
 
 def _is_prfail_command(tool_input: dict | None) -> bool:
@@ -132,12 +151,12 @@ def _compact_glob_output(raw: str) -> str:
     dirs: dict[str, list[str]] = {}
     for line in lines:
         parts = line.split("/")
-        top = parts[0] if len(parts) > 1 else "."
-        dirs.setdefault(top, []).append(line)
+        directory = "/".join(parts[:2]) if len(parts) > 2 else (parts[0] if len(parts) > 1 else ".")
+        dirs.setdefault(directory, []).append(line)
 
     result_lines = [f"[{total} entries across {len(dirs)} directories]"]
-    for d, files in sorted(dirs.items()):
-        result_lines.append(f"{d}/ ({len(files)} files)")
+    for directory, files in sorted(dirs.items()):
+        result_lines.append(f"{directory}/ ({len(files)} files)")
         result_lines.extend(f"  {f}" for f in files[:2])
         if len(files) > 2:
             result_lines.append(f"  ... {len(files) - 2} more")
@@ -179,11 +198,16 @@ def transform(event: dict) -> dict:
     Transform a PostToolUse event, compacting the tool output if needed.
     Returns {"hookSpecificOutput": {"updatedToolOutput": <compacted>}}.
     """
-    tool_name = event.get("tool_name", "")
-    tool_input = event.get("tool_input")
+    name = tool_name(event)
+    tool_input = event.get("tool_input") or {}
     response = event.get("tool_response")
 
-    if tool_name == "Read" and isinstance(response, str):
+    if name == "Read" and isinstance(response, str):
+        source_path = tool_input.get("file_path")
+        if isinstance(source_path, str) and source_path.strip():
+            diff = _git_diff_for_path(source_path)
+            if diff.strip():
+                return _wrap("[diff-first: changed source; raw file contents withheld]\n" + diff)
         lines = response.splitlines()
         if len(lines) <= _MAX_SOURCE_LINES:
             return _wrap(response)
@@ -192,19 +216,19 @@ def transform(event: dict) -> dict:
         kept.append(f"[source observation compacted: {omitted} lines omitted]")
         return _wrap("\n".join(kept))
 
-    if tool_name == "Bash" and isinstance(response, dict):
+    if name == "Bash" and isinstance(response, dict):
         is_prfail = _is_prfail_command(tool_input)
         stdout = response.get("stdout", "")
         updated = {**response, "stdout": _compact_bash_stdout(stdout, is_prfail)}
         return _wrap(updated)
 
-    if tool_name == "Grep" and isinstance(response, str):
+    if name == "Grep" and isinstance(response, str):
         return _wrap(_compact_search_output(response))
 
-    if tool_name == "Glob" and isinstance(response, str):
+    if name == "Glob" and isinstance(response, str):
         return _wrap(_compact_glob_output(response))
 
-    if tool_name.startswith("mcp__") and isinstance(response, dict):
+    if name.startswith("mcp__") and isinstance(response, dict):
         return _wrap(_compact_mcp_dict(response))
 
     return _wrap(response)
@@ -214,7 +238,19 @@ def _wrap(output) -> dict:
     return {"hookSpecificOutput": {"updatedToolOutput": output}}
 
 
-if __name__ == "__main__":
-    payload = json.loads(sys.stdin.read())
-    result = transform(payload)
+def main() -> int:
+    try:
+        payload = json.loads(sys.stdin.read())
+        if not isinstance(payload, dict):
+            raise ValueError("hook payload must be an object")
+        result = transform(payload)
+    except Exception as exc:
+        result = _wrap(
+            f"[observation withheld: boundary processing failed ({type(exc).__name__}); raw tool output is not exposed]"
+        )
     print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
