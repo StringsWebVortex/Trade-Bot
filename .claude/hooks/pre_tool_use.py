@@ -75,6 +75,8 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "tests/test_pre_tool_use_hook.py",
         "tests/test_github_route_contract.py",
         "src/agent_control",
+        "src/agent_control/reliability.py",
+        "src/agent_control/completion.py",
         "scripts/architecture",
         "scripts/arch_gate.sh",
         "scripts/claude/validate_scaffold.py",
@@ -83,6 +85,16 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "tests/test_arch_baseline_is_current.py",
         "tests/test_law12_cipher_suite_pattern.py",
         "tests/test_crypto_architect_skill.py",
+        "config/quality_registry.json",
+        "tests/test_ci_diagnostics.py",
+        "tests/test_ci_log_access.py",
+        "tests/test_local_checks.py",
+        "tests/test_apply_ci_patch.py",
+        "docs/quality/REQUIREMENTS_TRACEABILITY.md",
+        "AGENTS.md",
+        "tests/test_ci_failure_notify_workflow.py",
+        "tests/test_ci_notice_supersession.py",
+        "tests/test_merge_queue_wiring.py",
     }
 )
 
@@ -133,9 +145,14 @@ def _path_is_protected(value: str) -> bool:
     normalized = value.replace("\\", "/").strip("/")
     if not normalized or normalized.startswith("../") or "/../" in normalized:
         return True
+    configured = _observation_policy().get("protected_boundary_paths", [])
+    policy_paths = {
+        item for item in configured if isinstance(item, str) and item.strip()
+    } if isinstance(configured, list) else set()
+    protected = set(PROTECTED_BOUNDARY_PATHS) | policy_paths
     return any(
         normalized == item or normalized.startswith(item.rstrip("/") + "/")
-        for item in PROTECTED_BOUNDARY_PATHS
+        for item in protected
     )
 
 
