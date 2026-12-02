@@ -22,13 +22,8 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-SKILL_DIR = REPO / ".claude" / "skills" / "crypto-architect"
-SKILL_MD = SKILL_DIR / "SKILL.md"
-VALIDATOR = SKILL_DIR / "scripts" / "validate_arch.py"
-
-# SHA-256 of the exact `description:` key and its YAML scalar. The description
-# is the skill's discovery contract; it changes only by deliberate decision.
-DESCRIPTION_SHA256 = "4f77269c291258251b44f1de650bc48ca6a6a0c51e10b9a0382f24c1516676b1"
+LEGACY_SKILL_DIR = REPO / ".claude" / "skills" / "crypto-architect"
+VALIDATOR = REPO / "scripts" / "architecture" / "validate_arch.py"
 
 
 @pytest.fixture(scope="module")
@@ -39,11 +34,6 @@ def va():
     sys.modules["validate_arch"] = module
     spec.loader.exec_module(module)
     return module
-
-
-@pytest.fixture(scope="module")
-def skill_text() -> str:
-    return SKILL_MD.read_text(encoding="utf-8")
 
 
 def _failures(findings, check_substring: str):
@@ -64,45 +54,28 @@ def in_tmp(tmp_path, monkeypatch) -> Path:
     return tmp_path
 
 
-# ── Skill document ───────────────────────────────────────────────────────────
+# ── Scaffold migration and standalone architecture governance ────────────────
 
 
-def test_description_block_is_byte_identical() -> None:
-    frontmatter = SKILL_MD.read_bytes().split(b"---", 2)[1]
-    block = re.search(rb"(?ms)^description:.*?(?=^\S|\Z)", frontmatter)
-    assert block is not None
-    assert hashlib.sha256(block.group(0)).hexdigest() == DESCRIPTION_SHA256
+def test_retired_crypto_architect_skill_is_not_reinstalled() -> None:
+    assert not LEGACY_SKILL_DIR.exists()
 
 
-def test_reference_index_matches_reference_files(skill_text: str) -> None:
-    indexed = set(re.findall(r"`(references/[\w-]+\.md)`", skill_text))
-    on_disk = {f"references/{p.name}" for p in (SKILL_DIR / "references").glob("*.md")}
-    assert len(on_disk) == 13
-    assert indexed == on_disk
-
-
-def test_every_repository_path_cited_by_the_skill_exists(skill_text: str) -> None:
-    texts = [skill_text] + [
-        p.read_text(encoding="utf-8") for p in (SKILL_DIR / "references").glob("*.md")
-    ]
-    cited = {
-        m
-        for text in texts
-        for m in re.findall(
-            r"`((?:src|config|scripts|tests|docs)/[\w./-]+\.(?:py|yaml|json|sh|md))`", text
-        )
-    }
-    assert cited, "the skill no longer cites any repository path"
-    # A `scripts/...` path may be the skill's own script, relative to the skill.
-    missing = sorted(p for p in cited if not (REPO / p).exists() and not (SKILL_DIR / p).exists())
-    assert not missing, f"skill cites paths that do not exist: {missing}"
-
-
-def test_skill_name_and_validator_path_agree_with_the_gate(skill_text: str) -> None:
+def test_architecture_validator_remains_a_standalone_repository_tool() -> None:
+    assert VALIDATOR.is_file()
     gate = (REPO / "scripts" / "arch_gate.sh").read_text(encoding="utf-8")
-    assert ".claude/skills/crypto-architect/scripts/validate_arch.py" in gate
-    assert re.search(r"(?m)^name: Crypt-Chain-Engineer$", skill_text)
-    assert "scripts/validate_arch.py" in skill_text
+    assert 'VALIDATOR="scripts/architecture/validate_arch.py"' in gate
+
+
+def test_new_agent_auditor_retains_architecture_review_responsibility() -> None:
+    auditor = (REPO / ".claude" / "agents" / "auditor.md").read_text(encoding="utf-8")
+    assert "architecture" in auditor.lower()
+    assert "scripts/arch_gate.sh" in auditor
+
+
+def test_arch_ignore_regression_remains_registry_backed() -> None:
+    registry = json.loads((REPO / "config" / "quality_registry.d" / "REG-1712.json").read_text())
+    assert registry["verification"][0]["test"] == "tests/test_arch_ignore_scoping.py"
 
 
 # ── Horizon/runtime separation ───────────────────────────────────────────────
