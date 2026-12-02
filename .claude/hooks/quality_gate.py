@@ -41,8 +41,24 @@ def main() -> int:
         print("quality_gate: hook payload must be an object", file=sys.stderr)
         return 2
 
+    tool_name = str(payload.get("tool_name", ""))
+    tool_input = payload.get("tool_input") or {}
+    if tool_name.lower().endswith("create_or_update_file"):
+        path = tool_input.get("path", "<unknown>")
+        print(json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PostToolUse",
+                "additionalContext": (
+                    f"Remote GitHub write recorded for {path}. The local checkout was not changed; "
+                    "GitHub Actions must validate the committed branch before completion. "
+                    "Use ./scripts/prfail --pr <PR_NUMBER> for the bounded CI report."
+                ),
+            }
+        }))
+        return 0
+
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ROOT).resolve()
-    raw_path = (payload.get("tool_input") or {}).get("file_path", "")
+    raw_path = tool_input.get("file_path", "")
     if not isinstance(raw_path, str) or not raw_path:
         return 0
     changed = Path(raw_path)
