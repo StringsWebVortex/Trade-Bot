@@ -31,7 +31,7 @@ PROTECTED_PATCH_PATHS = frozenset(
         "pyproject.toml",
         ".gitignore",
         "Dockerfile",
-        ".githooks/reference-transaction",
+        ".githooks/reference-transaction",\n        ".claude/hooks/pre_tool_use.py",\n        ".claude/hooks/quality_gate.py",\n        ".claude/settings.json",
         "docs/claude-scaffold/SCAFFOLD_CONTRACT.md",
         "scripts/claude/validate_scaffold.py",
         "tests/claude/test_scaffold_validator.py",
