@@ -16,11 +16,13 @@ test: without it the skill is advice, and advice is what gets skipped.
 
 from __future__ import annotations
 
+import importlib.util
+import io
 import json
-import os
-import subprocess
 import sys
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -39,6 +41,34 @@ GATE = SKILL / "scripts" / "qe_gate.py"
 SCAFFOLD = SKILL / "scripts" / "qe_new_requirement.py"
 HOOK = REPO / ".claude" / "hooks" / "quality_gate.py"
 SETTINGS = REPO / ".claude" / "settings.json"
+
+
+def _load_script(path: Path, module_name: str):
+    script_dir = str(path.parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _run_cli(path: Path, module_name: str, args: tuple[str, ...] | list[str]):
+    module = _load_script(path, module_name)
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        code = module.main(list(args))
+    return SimpleNamespace(returncode=code, stdout=stdout.getvalue(), stderr=stderr.getvalue())
+
+
+def _run_hook(monkeypatch, payload: str):
+    module = _load_script(HOOK, "quality_gate_hook_for_skill_tests")
+    monkeypatch.setattr(module.sys, "stdin", io.StringIO(payload))
+    stdout = io.StringIO()
+    monkeypatch.setattr(module.sys, "stdout", stdout)
+    return SimpleNamespace(returncode=module.main(), stdout=stdout.getvalue(), stderr="")
 
 
 @pytest.fixture(scope="module")
@@ -139,15 +169,8 @@ class TestTheConfigDescribesRealThings:
 
 
 class TestTheGateRunnerWorks:
-    def _run(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [sys.executable, str(GATE), *args],
-            capture_output=True,
-            text=True,
-            cwd=REPO,
-            timeout=180,
-            check=False,
-        )
+    def _run(self, *args: str):
+        return _run_cli(GATE, "qe_gate_under_test", args)
 
     def test_it_lists_its_gates(self, config):
         result = self._run("--list")
@@ -224,15 +247,8 @@ class TestTheGateRunnerWorks:
 
 
 class TestTheScaffolderRefusesIncoherentEntries:
-    def _run(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [sys.executable, str(SCAFFOLD), *args],
-            capture_output=True,
-            text=True,
-            cwd=REPO,
-            timeout=120,
-            check=False,
-        )
+    def _run(self, *args: str):
+        return _run_cli(SCAFFOLD, "qe_new_requirement_under_test", args)
 
     BASE = (
         "--title",
@@ -325,29 +341,16 @@ class TestTheSkillAppliesWithoutBeingInvoked:
         assert "subprocess" not in source
         assert "qe_gate.py" not in source
 
-    def test_the_hook_ignores_files_outside_the_project(self):
-        result = subprocess.run(
-            [sys.executable, str(HOOK)],
-            input=json.dumps({"tool_name": "Edit", "tool_input": {"file_path": "/etc/hosts"}}),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-            env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
+    def test_the_hook_ignores_files_outside_the_project(self, monkeypatch):
+        result = _run_hook(
+            monkeypatch,
+            json.dumps({"tool_name": "Edit", "tool_input": {"file_path": "/etc/hosts"}}),
         )
         assert result.returncode == 0
         assert result.stdout.strip() == ""
 
-    def test_the_hook_blocks_malformed_input(self):
-        result = subprocess.run(
-            [sys.executable, str(HOOK)],
-            input="not json at all",
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-            env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
-        )
+    def test_the_hook_blocks_malformed_input(self, monkeypatch):
+        result = _run_hook(monkeypatch, "not json at all")
         assert result.returncode == 0
         assert json.loads(result.stdout)["decision"] == "block"
 
@@ -360,17 +363,10 @@ class TestTheSkillAppliesWithoutBeingInvoked:
 
 
 class TestStrictChangePlanContract:
-    def _run_plan(self, tmp_path: Path, plan: dict[str, Any]) -> subprocess.CompletedProcess:
+    def _run_plan(self, tmp_path: Path, plan: dict[str, Any]):
         path = tmp_path / "plan.json"
         path.write_text(json.dumps(plan), encoding="utf-8")
-        return subprocess.run(
-            [sys.executable, str(GATE), "--plan", str(path)],
-            capture_output=True,
-            text=True,
-            cwd=REPO,
-            timeout=60,
-            check=False,
-        )
+        return _run_cli(GATE, "qe_gate_under_test", ["--plan", str(path)])
 
     @staticmethod
     def _valid_plan() -> dict[str, Any]:
