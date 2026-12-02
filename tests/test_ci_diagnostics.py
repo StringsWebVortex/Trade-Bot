@@ -487,7 +487,7 @@ def test_prfail_repository_uses_policy_config_not_local_origin(tmp_path: Path, m
 
 
 def test_prfail_repository_accepts_matching_github_environment(tmp_path: Path, monkeypatch) -> None:
-    _repo_scope_fixture(tmp_path)
+    _repo_scope_fixture(tmp_path, monkeypatch)
     monkeypatch.setenv("GITHUB_REPOSITORY", "StringsWebVortex/Trade-Bot")
     assert ci_diagnostics._repo_slug() == "StringsWebVortex/Trade-Bot"
 
