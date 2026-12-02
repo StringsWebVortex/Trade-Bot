@@ -70,7 +70,6 @@
     "tests/test_crypto_architect_skill.py",
     "config/command_policy.schema.json",
     "config/observation_boundary.schema.json",
-    "config/quality_registry.d",
     "scripts/claude",
     "tests/claude/test_scaffold_validator.py",
     "tests/agent_control",
