@@ -178,10 +178,16 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
     if "tb_anchor" in target:
         anchor = str(target["tb_anchor"])
         matches = [i for i, line in enumerate(lines) if anchor in line]
+        if not matches:
+            return "", f"anchor is not present in the file: {anchor!r}"
         if len(matches) > 1:
             return "", f"anchor matches {len(matches)} lines — make it unique"
-        capped = lines[:HARD_MAX_TARGET_LINES]
-        block = "\n".join(f"{i + 1}| {line}" for i, line in enumerate(capped))
+        anchor_line = matches[0]
+        start = max(0, anchor_line - HARD_MAX_TARGET_LINES // 2)
+        end = min(len(lines), start + HARD_MAX_TARGET_LINES)
+        start = max(0, end - HARD_MAX_TARGET_LINES)
+        selected = lines[start:end]
+        block = "\n".join(f"{i + start + 1}| {line}" for i, line in enumerate(selected))
         return block, ""
 
     return "", "no target specified"

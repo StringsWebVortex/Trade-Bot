@@ -185,7 +185,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/precompact_checkpoint.py",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/precompact_checkpoint.py\"",
             "timeout": 10
           }
         ]
@@ -196,7 +196,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/completion_gate.py",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/completion_gate.py\"",
             "timeout": 10
           }
         ]

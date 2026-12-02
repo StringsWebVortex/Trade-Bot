@@ -7,6 +7,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR", Path(__file__).resolve().parents[2])).resolve()
 sys.path.insert(0, str(ROOT))
@@ -114,19 +115,31 @@ def _repo_violation(tool_input: dict[str, Any]) -> str:
     if repo != _REPO_EXPECTED:
         return f"GitHub MCP repository must be explicitly scoped to {_REPO_EXPECTED}; got {repo or 'no repository'}."
     url = tool_input.get("url")
-    if isinstance(url, str):
-        match = re.search(r"github\.com/([^/\s]+)/([^/#?\s]+)", url, re.IGNORECASE)
-        if match:
-            from_url = f"{match.group(1)}/{match.group(2).removesuffix('.git')}"
-            if from_url.lower() != _REPO_EXPECTED.lower():
-                return f"GitHub MCP repository must be {_REPO_EXPECTED}; URL targets {from_url}."
+    if isinstance(url, str) and url.strip():
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            return "GitHub MCP URL is malformed; an exact repository target is required."
+        host = (parsed.hostname or "").lower()
+        parts = [part for part in parsed.path.split("/") if part]
+        if host == "api.github.com":
+            if len(parts) < 3 or parts[0] != "repos":
+                return "GitHub API URL must identify /repos/{owner}/{repo}."
+            from_url = f"{parts[1]}/{parts[2].removesuffix('.git')}"
+        elif host in {"github.com", "www.github.com", "raw.githubusercontent.com"}:
+            if len(parts) < 2:
+                return "GitHub URL must identify an owner and repository."
+            from_url = f"{parts[0]}/{parts[1].removesuffix('.git')}"
+        else:
+            return f"GitHub MCP URL host {host or 'unknown'} is outside the approved GitHub repository route."
+        if from_url.lower() != _REPO_EXPECTED.lower():
+            return f"GitHub MCP repository must be {_REPO_EXPECTED}; URL targets {from_url}."
     query = tool_input.get("query")
     if isinstance(query, str):
         for match in re.finditer(r"(?:^|\s)repo:([^\s]+)", query, re.IGNORECASE):
             if match.group(1).lower() != _REPO_EXPECTED.lower():
                 return f"Search query conflicts with the required repository {_REPO_EXPECTED}."
     return ""
-
 
 def _normal_path(value: Any) -> str:
     if not isinstance(value, str):
@@ -159,8 +172,16 @@ def _is_protected_path(value: Any) -> bool:
 
 def _protected_boundary_violation(event: dict[str, Any]) -> str:
     tool_name = str(event.get("tool_name", ""))
+    lower_name = tool_name.lower()
     tool_input = event.get("tool_input") or {}
     if not isinstance(tool_input, dict):
+        return ""
+    native_write = tool_name in {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+    github_write = lower_name.startswith("mcp__github__") and lower_name.split("__", 2)[-1] in {
+        "create_or_update_file", "push_files", "delete_file", "update_file"
+    }
+    shell_route = tool_name == "Bash"
+    if not (native_write or github_write or shell_route):
         return ""
     paths: list[str] = []
     for key in ("file_path", "path", "notebook_path", "filename"):
@@ -169,7 +190,7 @@ def _protected_boundary_violation(event: dict[str, Any]) -> str:
     files = tool_input.get("files")
     if isinstance(files, list):
         paths.extend(_normal_path(item.get("path")) for item in files if isinstance(item, dict))
-    if tool_name == "Bash":
+    if shell_route:
         command = tool_input.get("command", "")
         if isinstance(command, str) and re.search(r"(?:>|>>|\btee\b)", command):
             paths.extend(p for p in PROTECTED_BOUNDARY_PATHS if p in command)
@@ -178,7 +199,6 @@ def _protected_boundary_violation(event: dict[str, Any]) -> str:
     if any(_is_protected_path(path) for path in paths):
         return "Protected observation-boundary files and policy directories cannot be mutated through this route."
     return ""
-
 
 def _read_boundary_violation(event: dict[str, Any], config: dict[str, Any] | None = None) -> str | None:
     if event.get("tool_name") != "Read":
@@ -296,6 +316,14 @@ def _route_write(tool_input: dict[str, Any]) -> dict[str, Any]:
         if not tool_input.get("sha"):
             return {"permissionDecision": "deny", "permissionDecisionReason": "Fetched-file writes must include the fetched blob SHA."}
     return {"permissionDecision": "allow"}
+
+
+def _allow() -> dict[str, str]:
+    return {"permissionDecision": "allow"}
+
+
+def _deny(reason: str) -> dict[str, str]:
+    return {"permissionDecision": "deny", "permissionDecisionReason": reason}
 
 
 def _route_github_tool(base_tool: str, tool_input: dict[str, Any], *, strict: bool) -> dict[str, Any]:
@@ -525,7 +553,7 @@ def main() -> None:
                 elif namespace != "github":
                     decision = {"permissionDecision": "deny", "permissionDecisionReason": _GITHUB_ONLY}
                 elif ghc is None or base_tool not in ghc.VERIFIED_SERVER_TOOLS:
-                    decision = {"permissionDecision": "deny", "permissionDecisionReason": f"Unverified GitHub MCP tool '{base_tool}' is denied."}
+                    decision = {"permissionDecision": "deny", "permissionDecisionReason": f"GitHub-only boundary: unverified GitHub MCP tool '{base_tool}' is denied."}
                 elif base_tool in ghc.DENIED_TOOLS:
                     decision = {"permissionDecision": "deny", "permissionDecisionReason": ghc.DENIED_TOOLS[base_tool]}
                 elif _CI_TOOL_RE.search(base_tool) or base_tool in {"get_workflow_run_logs", "list_workflow_run_artifacts"}:

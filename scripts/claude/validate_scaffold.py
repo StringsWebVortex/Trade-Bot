@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -224,6 +225,10 @@ class ScaffoldValidator:
                     if not isinstance(command_text, str) or not command_text.strip():
                         self.error(command_location, "command must be a non-empty string")
                         continue
+                    try:
+                        shlex.split(command_text)
+                    except ValueError as exc:
+                        self.error(command_location, f"command has invalid shell quoting: {exc}")
                     references = HOOK_PATH_PATTERN.findall(command_text)
                     if not references:
                         self.error(command_location, "command must reference a repository .claude/hooks file")
@@ -254,7 +259,12 @@ class ScaffoldValidator:
                 for entry in entries if isinstance(entries, list)
             )
             if not wired:
-                self.error(f"{relative}:hooks.{event}", f"required hook for {script} is not registered")
+                detail = (
+                    f"universal PreToolUse hook for {script} is not registered"
+                    if event == "PreToolUse"
+                    else f"required hook for {script} is not registered"
+                )
+                self.error(f"{relative}:hooks.{event}", detail)
 
         bash_lifecycle = any(
             isinstance(entry, dict)
@@ -483,7 +493,7 @@ class ScaffoldValidator:
             if route.get("enabled") is not True or route.get("unknown_tool_policy") != "deny":
                 self.error(relative, "GitHub-only route must be enabled with unknown-tool deny")
             if route.get("repository") != "StringsWebVortex/Trade-Bot":
-                self.error(relative, "GitHub-only route repository must match the governed repository")
+                self.error(relative, "GitHub-only route repository must match StringsWebVortex/Trade-Bot")
         allowed_branch_bases = config.get("allowed_branch_bases")
         allowed_pr_bases = config.get("allowed_pull_request_bases")
         stack_base = "claude/project-thread-96rsrm"
