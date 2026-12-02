@@ -21,7 +21,7 @@ import pytest
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
-REPO = "zulqarnain106612-cpu/Trade-Bot"
+REPO = "StringsWebVortex/Trade-Bot"
 
 
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
@@ -204,7 +204,7 @@ class TestApprovedGithubRoute:
             "mcp__github__fetch",
             {
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/contents/CLAUDE.md"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md"
                 )
             },
             contains="unverified",
@@ -284,7 +284,7 @@ class TestCIBoundary:
                 "path": "a.py",
                 "ref": "main",
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/"
                     "issues/439/comments"
                 ),
             },
