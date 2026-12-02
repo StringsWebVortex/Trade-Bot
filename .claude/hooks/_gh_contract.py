@@ -15,7 +15,7 @@ from pathlib import Path
 
 DELTA_SENTINEL = "##CLAUDE-DELTA##"
 HARD_MAX_DELTA_BLOCKS = 20
-HARD_MAX_TARGET_LINES = 100
+HARD_MAX_TARGET_LINES = 80
 
 _SMALL_FILE_THRESHOLD = 10
 _BULK_REWRITE_RATIO = 0.5
@@ -167,8 +167,9 @@ class ReadTargetStore:
         return self._dir / digest
 
     def put(self, path: str, branch: str, target: dict) -> None:
-        if not path or not branch or set(target) not in ({"tb_lines"}, {"tb_anchor"}):
-            raise ValueError("exactly one supported bounded-read target is required")
+        problem = validate_read_target(target)
+        if not path or not branch or problem:
+            raise ValueError(problem or "read target requires a path and branch")
         key = self._key(path, branch)
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=self._dir, prefix=".target-", delete=False
@@ -198,12 +199,36 @@ class ReadTargetStore:
 
 
 # ---------------------------------------------------------------------------
-# Read target slicer
+# Read target validation and slicer
 # ---------------------------------------------------------------------------
+
+def validate_read_target(target: dict) -> str:
+    if not isinstance(target, dict) or len(target) != 1:
+        return "exactly one bounded-read target is required"
+    if "tb_lines" in target:
+        spec = target["tb_lines"]
+        if not isinstance(spec, str) or not re.fullmatch(r"[1-9][0-9]*(?:-[1-9][0-9]*)?", spec):
+            return "tb_lines must be a positive line number or positive start-end range"
+        parts = spec.split("-", 1)
+        start = int(parts[0])
+        end = int(parts[1]) if len(parts) == 2 else start
+        if end < start:
+            return "tb_lines range end must be greater than or equal to its start"
+        return ""
+    if "tb_anchor" in target:
+        anchor = target["tb_anchor"]
+        if not isinstance(anchor, str) or not anchor.strip() or len(anchor) > 256 or "\n" in anchor or "\r" in anchor:
+            return "tb_anchor must be a non-empty, single-line string of at most 256 characters"
+        return ""
+    return "unrecognized bounded-read target"
+
 
 
 def slice_to_target(body: str, target: dict) -> tuple[str, str]:
     """Slice a file body to the named target. Returns (block, problem)."""
+    problem = validate_read_target(target)
+    if problem:
+        return "", problem
     lines = body.splitlines()
 
     if "tb_lines" in target:
