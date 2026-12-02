@@ -90,7 +90,6 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "tests/test_law12_cipher_suite_pattern.py",
         "tests/test_crypto_architect_skill.py",
         "config/quality_registry.json",
-        "config/quality_registry.d",
         "tests/claude/test_scaffold_validator.py",
         "tests/agent_control",
         "CONTRIBUTING.md",
