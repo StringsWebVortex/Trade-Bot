@@ -563,8 +563,10 @@ def read_registry_document(path: Path | None = None) -> dict[str, Any]:
             entry = json.loads(resolved_file.read_text(encoding="utf-8"))
         except ValueError as exc:
             raise RegistryError(f"{label} escapes the registry overlay directory") from exc
-        except (OSError, json.JSONDecodeError) as exc:
-            raise RegistryError(f"{label} cannot be read as JSON: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise RegistryError(f"{label} is not valid JSON: {exc}") from exc
+        except OSError as exc:
+            raise RegistryError(f"{label} cannot be read: {exc}") from exc
         if not isinstance(entry, dict) or entry.get("id") != entry_file.stem:
             raise RegistryError(f"{label} must hold a single entry whose id is {entry_file.stem!r}")
         added.append(entry)
