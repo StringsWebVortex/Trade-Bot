@@ -10,6 +10,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_PROJECT_ROOT / "src"))
@@ -19,8 +20,6 @@ except ImportError:  # CI must fail closed if the canonical loader is unavailabl
     RegistryError = RuntimeError  # type: ignore[assignment,misc]
     load_registry = None
     read_registry_document = None
-from typing import Any
-
 try:
     import jsonschema
 except ImportError:  # A missing validator must never produce a green audit.
