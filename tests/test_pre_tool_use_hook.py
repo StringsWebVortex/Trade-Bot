@@ -21,7 +21,7 @@ import pytest
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
-REPO = "zulqarnain106612-cpu/Trade-Bot"
+REPO = "StringsWebVortex/Trade-Bot"
 
 
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
@@ -204,7 +204,7 @@ class TestApprovedGithubRoute:
             "mcp__github__fetch",
             {
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/contents/CLAUDE.md"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md"
                 )
             },
             contains="unverified",
@@ -284,7 +284,7 @@ class TestCIBoundary:
                 "path": "a.py",
                 "ref": "main",
                 "url": (
-                    "https://api.github.com/repos/zulqarnain106612-cpu/Trade-Bot/"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/"
                     "issues/439/comments"
                 ),
             },
@@ -355,6 +355,19 @@ class TestBranchAndBoundaryWrites:
         assert decision["permissionDecision"] == "allow"
 
     @pytest.mark.parametrize("branch", ["main", "master", "", None])
+    def test_requirement_overlay_entry_can_be_added_on_a_feature_branch(self) -> None:
+        decision = decide(
+            "mcp__github__create_or_update_file",
+            {
+                "repository_full_name": REPO,
+                "branch": "security/quality-registry-entry",
+                "path": "config/quality_registry.d/GOV-900.json",
+                "content": "{}",
+                "message": "add a reviewed requirement entry",
+            },
+        )
+        assert decision["permissionDecision"] == "allow"
+
     def test_writes_without_a_feature_branch_are_denied(self, branch: str | None) -> None:
         args = {
             "repository_full_name": REPO,
@@ -392,6 +405,23 @@ class TestBranchAndBoundaryWrites:
             ".github/workflows/new-workflow.yml",
             "src/agent_control/new_gate.py",
             "CLAUDE.md",
+            "CODEOWNERS",
+            "config/command_policy.json",
+            "config/observation_boundary.json",
+            "config/command_policy.schema.json",
+            "config/observation_boundary.schema.json",
+            "scripts/claude/validate_scaffold.py",
+            "tests/claude/test_scaffold_validator.py",
+            "tests/agent_control/test_hooks.py",
+            "CONTRIBUTING.md",
+            "Dockerfile",
+            "pyproject.toml",
+            "requirements-dev.txt",
+            "config/arch_baseline.json",
+            "scripts/architecture/validate_arch.py",
+            "scripts/arch_gate.sh",
+            "tests/test_arch_ignore_scoping.py",
+            "tests/test_crypto_architect_skill.py",
         ],
     )
     def test_policy_directories_and_launch_configuration_are_protected(self, path: str) -> None:
