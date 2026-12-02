@@ -315,9 +315,7 @@ class TestTheSkillAppliesWithoutBeingInvoked:
             for group in settings["hooks"]["PostToolUse"]
             if any("quality_gate.py" in h["command"] for h in group.get("hooks", []))
         ]
-        assert matchers, "no matcher for the quality hook"
-        for tool in ("Write", "Edit"):
-            assert any(tool in m for m in matchers), f"{tool} is not matched"
+        assert "*" in matchers, "the quality hook must observe every PostToolUse event"
 
     def test_the_hook_does_not_run_local_quality_gates(self):
         source = HOOK.read_text(encoding="utf-8")
@@ -325,10 +323,10 @@ class TestTheSkillAppliesWithoutBeingInvoked:
         assert "subprocess" not in source
         assert "qe_gate.py" not in source
 
-    def test_the_hook_ignores_files_outside_the_project(self):
+    def test_the_hook_blocks_native_file_edits(self):
         result = subprocess.run(
             [sys.executable, str(HOOK)],
-            input=json.dumps({"tool_name": "Edit", "tool_input": {"file_path": "/etc/hosts"}}),
+            input=json.dumps({"tool_name": "Edit", "tool_input": {"file_path": "src/example.py"}}),
             capture_output=True,
             text=True,
             timeout=60,
@@ -336,11 +334,11 @@ class TestTheSkillAppliesWithoutBeingInvoked:
             env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
         )
         assert result.returncode == 0
-        assert result.stdout.strip() == ""
+        decision = json.loads(result.stdout)
+        assert decision["decision"] == "block"
+        assert "GitHub write route" in decision["reason"]
 
-    def test_the_hook_fails_open_on_malformed_input(self):
-        # A hook that fails closed on its own bug blocks all work and looks
-        # like a broken environment.
+    def test_the_hook_fails_closed_on_malformed_input(self):
         result = subprocess.run(
             [sys.executable, str(HOOK)],
             input="not json at all",
@@ -351,7 +349,9 @@ class TestTheSkillAppliesWithoutBeingInvoked:
             env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
         )
         assert result.returncode == 0
-        assert "degraded" in result.stderr
+        decision = json.loads(result.stdout)
+        assert decision["decision"] == "block"
+        assert "malformed hook input" in decision["reason"]
 
     def test_the_contract_is_in_the_always_loaded_instructions(self):
         # CLAUDE.md is read every session without anybody asking for it, which
