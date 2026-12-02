@@ -16,7 +16,27 @@ def write(root: Path, relative: str, content: str) -> None:
 def valid_tree(root: Path) -> None:
     for relative in (
         "CLAUDE.md",
+        "CONTRIBUTING.md",
+        "CODEOWNERS",
+        "config/command_policy.json",
+        "config/command_policy.schema.json",
+        "config/observation_boundary.json",
+        "config/observation_boundary.schema.json",
+        "scripts/architecture/validate_arch.py",
+        "scripts/arch_gate.sh",
+        "config/arch_baseline.json",
+        "tests/test_arch_ignore_scoping.py",
+        "tests/test_crypto_architect_skill.py",
         ".claude/hooks/post_edit_check.py",
+        ".claude/hooks/pre_tool_use.py",
+        ".claude/hooks/_gh_contract.py",
+        ".claude/hooks/observation_gate.py",
+        ".claude/hooks/observation_failure.py",
+        ".claude/hooks/quality_gate.py",
+        ".claude/hooks/completion_gate.py",
+        ".claude/hooks/precompact_checkpoint.py",
+        ".claude/hooks/task_lifecycle.py",
+        ".claude/hooks/post_edit_check.sh",
         ".claude/skills/quality-engineering/scripts/qe_gate.py",
         ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
         "config/quality_registry.json",
@@ -24,28 +44,98 @@ def valid_tree(root: Path) -> None:
         "src/quality/registry.py",
         "scripts/generate_quality_docs.py",
         "docs/quality/REQUIREMENTS_TRACEABILITY.md",
+        "src/agent_control/hook_protocol.py",
+        "src/agent_control/hooks.py",
+        ".claude/skills/quality-engineering/scripts/qe_evidence.py",
+        ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
     ):
         write(root, relative, "# fixture\n")
+    write(root, "config/command_policy.schema.json", json.dumps({
+        "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object"
+    }))
+    write(root, "config/observation_boundary.schema.json", json.dumps({
+        "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object"
+    }))
+    write(root, "config/command_policy.json", json.dumps({
+        "policy_version": "1.0", "enforcement": "block",
+        "local_checks": {"enabled": False, "github_only": True},
+        "github_route": {"repository": "StringsWebVortex/Trade-Bot"},
+        "ci_log_access": {"allowed_patterns": [r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$"]},
+    }))
+    write(root, "config/observation_boundary.json", json.dumps({
+        "version": 1, "enabled": True, "max_read_lines": 80,
+        "limits": {"max_source_lines": 80},
+        "mcp_read_tool_patterns": ["get_file_contents$"],
+        "protected_boundary_paths": [
+            "CODEOWNERS", ".claude/settings.json", "config/command_policy.json",
+            "config/observation_boundary.json", ".github/workflows", "src/agent_control",
+        ],
+        "github_only_route": {"repository": "StringsWebVortex/Trade-Bot"},
+    }))
     write(
         root,
         ".claude/settings.json",
         json.dumps({
             "hooks": {
-                "PostToolUse": [{
-                    "matcher": "Edit|Write",
-                    "hooks": [{
-                        "type": "command",
-                        "command": 'python "$CLAUDE_PROJECT_DIR"/.claude/hooks/post_edit_check.py',
-                    }],
+                "PreToolUse": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/pre_tool_use.py'}],
                 }],
+                "PostToolUse": [
+                    {
+                        "matcher": "*",
+                        "hooks": [
+                            {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_gate.py'},
+                            {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/task_lifecycle.py post-bash'},
+                        ],
+                    },
+                    {
+                        "matcher": "Write|Edit|mcp__github__create_or_update_file",
+                        "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/quality_gate.py'}],
+                    },
+                ],
+                "PostToolUseFailure": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/observation_failure.py'}],
+                }],
+                "Stop": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/completion_gate.py'}],
+                }],
+                "PreCompact": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/precompact_checkpoint.py'}],
+                }],
+                "SessionStart": [{
+                    "matcher": "*",
+                    "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/task_lifecycle.py session-start'}],
+                }],
+            },
+            "permissions": {
+                "allow": [
+                    "Bash(./scripts/prfail --pr *)",
+                    "Bash(python3 scripts/apply_ci_patch.py *)",
+                    "mcp__github__get_file_contents",
+                    "mcp__github__create_or_update_file",
+                    "mcp__github__pull_request_read",
+                    "mcp__github__search_code",
+                    "mcp__github__create_branch",
+                    "mcp__github__create_pull_request",
+                ],
+                "deny": [
+                    "Read", "Write", "Edit", "Glob", "Grep", "LS", "WebFetch", "WebSearch",
+                    "MultiEdit", "NotebookRead", "NotebookEdit", "PowerShell", "Monitor",
+                    "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity",
+                ],
             },
         }),
     )
     write(
         root,
         ".claude/agents/reviewer.md",
-        "---\nname: reviewer\ndescription: Read-only review agent\ntools: Read, Grep\nmodel: sonnet\n---\nReview.\n",
+        "---\nname: reviewer\ndescription: Read-only review agent\ntools: mcp__github__get_file_contents, mcp__github__search_code\nmodel: sonnet\n---\nReview.\n",
     )
+    write(root, "src/agent_control/hook_protocol.py", 'EVENTS = ("stop", "precompact", "session-start", "post-bash")\n')
     write(
         root,
         ".claude/skills/quality-engineering/SKILL.md",
@@ -55,6 +145,11 @@ def valid_tree(root: Path) -> None:
         root,
         ".claude/skills/quality-engineering/schemas/qe_config.schema.json",
         json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "required": ["version"]}),
+    )
+    write(
+        root,
+        ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
+        json.dumps({"$schema": "http://json-schema.org/draft-07/schema#", "type": "object"}),
     )
     write(
         root,
@@ -96,9 +191,9 @@ def test_missing_required_file_is_reported(tmp_path: Path) -> None:
 
 def test_missing_hook_target_is_reported(tmp_path: Path) -> None:
     valid_tree(tmp_path)
-    (tmp_path / ".claude/hooks/post_edit_check.py").unlink()
+    (tmp_path / ".claude/hooks/post_edit_check.sh").unlink()
     errors = ScaffoldValidator(tmp_path).validate()
-    assert any("post_edit_check.py" in item and "does not exist" in item for item in errors)
+    assert any("post_edit_check.sh" in item and "missing" in item for item in errors)
 
 
 def test_invalid_settings_json_is_reported(tmp_path: Path) -> None:
