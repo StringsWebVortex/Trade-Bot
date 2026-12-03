@@ -153,6 +153,11 @@ class TestSecretEchoPolicy:
             "cat id_rsa",
             "env",
             "gh auth token",
+            "env | sort",
+            "env -0 | grep TOKEN",
+            "printenv | grep GITHUB_TOKEN",
+            "echo $DATABASE_URL",
+            "printf '%s' \"$GITHUB_TOKEN\"",
         ],
     )
     def test_secret_echo_commands_are_refused_before_execution(self, command, monkeypatch):
@@ -353,6 +358,12 @@ class TestByteCap:
 
 
 class TestRedaction:
+    def test_database_url_credentials_are_redacted(self):
+        masked, count = redact("postgresql://trader:password@db.internal:5432/trades")
+        assert "password" not in masked
+        assert "[REDACTED:DATABASE_URL_PASSWORD]" in masked
+        assert count == 1
+
     @pytest.mark.parametrize(
         "secret",
         [
