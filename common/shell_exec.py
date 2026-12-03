@@ -409,10 +409,6 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
             f"matches a {detected!r} pattern. Correct the declaration -- "
             f"do not weaken the check.",
         )
-    if detected == "destructive" or declared == "destructive":
-        destructive_problem = _destructive_policy_violation(cmd)
-        if destructive_problem:
-            return _refused(cmd, declared, destructive_problem)
     if declared == "destructive" and not declaration.get("confirm_destructive", False):
         return _refused(
             cmd,
@@ -420,6 +416,10 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
             "destructive command requires confirm_destructive=True and "
             "explicit user authorization.",
         )
+    if detected == "destructive" or declared == "destructive":
+        destructive_problem = _destructive_policy_violation(cmd)
+        if destructive_problem:
+            return _refused(cmd, declared, destructive_problem)
 
     cwd: str | None = declaration.get("cwd")
     if cwd is not None and not os.path.isdir(cwd):
