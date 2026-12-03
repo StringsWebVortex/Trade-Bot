@@ -113,6 +113,7 @@ REQUIRED_FILES = (
     "requirements.txt",
     "requirements-dev.txt",
     "requirements-pyre.txt",
+    "requirements-torch.txt",
     ".pyre_configuration",
     ".python-version",
 )
@@ -448,6 +449,7 @@ class ScaffoldValidator:
             ".claude/settings.json",
             "config/command_policy.json",
             "config/observation_boundary.json",
+            "requirements-torch.txt",
             ".github/workflows",
             "src/agent_control",
             "src/quality",
