@@ -37,10 +37,24 @@ def _load_limits() -> dict:
 
 
 _LIMITS = _load_limits()
-_MAX_SOURCE_LINES = min(int(_LIMITS.get("max_source_lines", 80)), 80)
-_MAX_SUCCESS_LINES = min(int(_LIMITS.get("max_success_lines", 80)), 80)
-_MAX_SEARCH_ITEMS = min(int(_LIMITS.get("max_search_items", 40)), 40)
-_MAX_LIST_ITEMS = min(int(_LIMITS.get("max_list_items", 40)), 40)
+
+
+def _bounded_limit(name: str, default: int, ceiling: int) -> int:
+    value = _LIMITS.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"observation limit {name!r} must be a positive integer")
+    return min(value, ceiling)
+
+
+_MAX_SOURCE_LINES = _bounded_limit("max_source_lines", 80, 80)
+_MAX_SUCCESS_LINES = _bounded_limit("max_success_lines", 80, 80)
+_MAX_DIFF_LINES = _bounded_limit("max_diff_lines", 120, 120)
+_MAX_SEARCH_ITEMS = _bounded_limit("max_search_items", 40, 40)
+_MAX_LIST_ITEMS = _bounded_limit("max_list_items", 40, 40)
+_MAX_SUCCESS_CHARS = _bounded_limit("max_success_chars", 6000, 6000)
+_MAX_SOURCE_CHARS = _bounded_limit("max_source_chars", 6000, 6000)
+_MAX_DIFF_CHARS = _bounded_limit("max_diff_chars", 10000, 10000)
+_MAX_SEARCH_CHARS = _bounded_limit("max_search_chars", 6000, 6000)
 _MAX_ERROR_LINES = 3
 _PRFAIL_RE = re.compile(r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$")
 _ERROR_KEYWORDS = ("ERROR", "FAIL", "Warning", "Exception", "Traceback", "Error")
@@ -98,54 +112,75 @@ def _extract_important_lines(lines: list[str]) -> list[str]:
     return [line for line in lines if any(keyword in line for keyword in _ERROR_KEYWORDS)]
 
 
-def _compact_long_text(text: str, label: str = "observation compacted") -> str:
-    lines = text.splitlines()
-    if len(lines) <= _MAX_SUCCESS_LINES:
+def _cap_chars(text: str, max_chars: int, label: str) -> str:
+    if len(text) <= max_chars:
         return text
-    errors = _extract_important_lines(lines)
-    if errors:
-        kept = errors[:_MAX_ERROR_LINES]
-        return "\n".join(
-            kept + [f"[{label}: {len(lines)} lines; showing {len(kept)} error/warning lines]"]
-        )
-    tail = next((line for line in reversed(lines) if line.strip()), "")
-    suffix = f"[{label}: {len(lines)} lines]"
-    return f"{tail}\n{suffix}" if tail else suffix
+    suffix = f"\n[{label}: truncated to {max_chars} characters]"
+    if max_chars <= len(suffix):
+        return text[:max_chars]
+    return text[: max_chars - len(suffix)] + suffix
+
+
+def _compact_long_text(
+    text: str,
+    label: str = "observation compacted",
+    *,
+    max_lines: int = _MAX_SUCCESS_LINES,
+    max_chars: int = _MAX_SUCCESS_CHARS,
+) -> str:
+    lines = text.splitlines()
+    compacted = text
+    if len(lines) > max_lines:
+        errors = _extract_important_lines(lines)
+        if errors:
+            kept = errors[:_MAX_ERROR_LINES]
+            compacted = "\n".join(
+                kept + [f"[{label}: {len(lines)} lines; showing {len(kept)} error/warning lines]"]
+            )
+        else:
+            tail = next((line for line in reversed(lines) if line.strip()), "")
+            suffix = f"[{label}: {len(lines)} lines]"
+            compacted = f"{tail}\n{suffix}" if tail else suffix
+    return _cap_chars(compacted, max_chars, label)
 
 
 def _compact_bash_stdout(stdout: str, is_prfail: bool) -> str:
-    if not stdout or is_prfail:
+    if not stdout:
         return stdout
+    if is_prfail:
+        return _cap_chars(stdout, _MAX_SUCCESS_CHARS, "CI report compacted")
     lines = stdout.splitlines()
     errors = _extract_important_lines(lines)
     if len(errors) > _MAX_ERROR_LINES:
         kept = errors[:_MAX_ERROR_LINES]
-        return "\n".join(
+        compacted = "\n".join(
             kept
             + [
                 f"[observation compacted: {len(lines)} lines, {len(errors)} errors; showing first {_MAX_ERROR_LINES}]"
             ]
         )
-    if len(lines) <= _MAX_SUCCESS_LINES:
-        return stdout
-    if errors:
+    elif len(lines) <= _MAX_SUCCESS_LINES:
+        compacted = stdout
+    elif errors:
         kept = errors[:_MAX_ERROR_LINES]
-        return "\n".join(
+        compacted = "\n".join(
             kept
             + [
                 f"[observation compacted: {len(lines)} lines total, showing {len(kept)} error lines]"
             ]
         )
-    tail = next((line for line in reversed(lines) if line.strip()), "")
-    return (
-        f"{tail}\n[observation compacted: {len(lines)} lines total]"
-        if tail
-        else f"[observation compacted: {len(lines)} lines total]"
-    )
+    else:
+        tail = next((line for line in reversed(lines) if line.strip()), "")
+        compacted = (
+            f"{tail}\n[observation compacted: {len(lines)} lines total]"
+            if tail
+            else f"[observation compacted: {len(lines)} lines total]"
+        )
+    return _cap_chars(compacted, _MAX_SUCCESS_CHARS, "command output compacted")
 
 
 def _compact_search_value(value: Any) -> tuple[Any, bool]:
-    """Bound every list in a structured GitHub code-search response."""
+    """Bound every list and text field in a structured GitHub code-search response."""
     if isinstance(value, list):
         truncated = len(value) > _MAX_SEARCH_ITEMS
         compacted = []
@@ -162,7 +197,9 @@ def _compact_search_value(value: Any) -> tuple[Any, bool]:
             truncated = truncated or child_truncated
         return compacted, truncated
     if isinstance(value, str):
-        compacted = _compact_long_text(value)
+        compacted = _compact_long_text(
+            value, "search observation compacted", max_chars=_MAX_SEARCH_CHARS
+        )
         return compacted, compacted != value
     return value, False
 
@@ -170,23 +207,23 @@ def _compact_search_value(value: Any) -> tuple[Any, bool]:
 def _compact_search_output(raw: str) -> str:
     lines = raw.splitlines()
     if len(lines) <= _MAX_SEARCH_ITEMS:
-        return raw
+        return _cap_chars(raw, _MAX_SEARCH_CHARS, "search observation compacted")
     seen: dict[str, str] = {}
     for line in lines:
-        match = re.match(r"^([^:]+\.py):", line)
+        match = re.match(r"^([^:]+\\.py):", line)
         if match:
             seen.setdefault(match.group(1), line)
     kept = list(seen.values())[:_MAX_SEARCH_ITEMS]
     result = "\n".join(kept)
     if len(lines) > len(kept):
         result += f"\n[search compacted: {len(lines)} matches across {len(seen)} files; {len(lines) - len(kept)} lines omitted]"
-    return result
+    return _cap_chars(result, _MAX_SEARCH_CHARS, "search observation compacted")
 
 
 def _compact_glob_output(raw: str) -> str:
     lines = [line for line in raw.splitlines() if line.strip()]
     if len(lines) <= _MAX_LIST_ITEMS:
-        return raw
+        return _cap_chars(raw, _MAX_SUCCESS_CHARS, "list observation compacted")
     directories: dict[str, list[str]] = {}
     for line in lines:
         parts = line.split("/")
@@ -199,7 +236,7 @@ def _compact_glob_output(raw: str) -> str:
         if len(files) > 2:
             output.append(f"  ... {len(files) - 2} more")
     output.append("[Use a narrower search query to see specific files]")
-    return "\n".join(output)
+    return _cap_chars("\n".join(output), _MAX_SUCCESS_CHARS, "list observation compacted")
 
 
 def _compact_value(value: Any) -> Any:
@@ -381,7 +418,13 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
             [{"type": "text", "text": f"bounded GitHub file read withheld: {error}"}],
             additional_context="The bounded-read target was ambiguous or invalid; raw file content was withheld.",
         )
-    compacted = _redact_text(sliced)
+    redacted = _redact_text(sliced)
+    compacted = _compact_long_text(
+        redacted,
+        "source observation compacted",
+        max_lines=_MAX_SOURCE_LINES,
+        max_chars=_MAX_SOURCE_CHARS,
+    )
     return _wrap(
         _replace_file_body(response, compacted),
         additional_context=f"Bounded GitHub read: {path} on {branch}; full response withheld.",
@@ -405,48 +448,58 @@ def transform(event: dict) -> dict:
         if isinstance(path, str) and path.strip():
             diff = _git_diff_for_path(path)
             if diff.strip():
-                return _wrap(
-                    _redact_text(
-                        "[diff-first: changed source; raw file contents withheld]\n" + diff
-                    ),
-                    additional_context="Changed source was represented by its diff, not a full-file read.",
+                redacted_diff = _redact_text(
+                    "[diff-first: changed source; raw file contents withheld]\n" + diff
                 )
-        lines = response.splitlines()
-        if len(lines) > _MAX_SOURCE_LINES:
-            kept = lines[:_MAX_SOURCE_LINES]
-            kept.append(
-                f"[source observation compacted: {len(lines) - _MAX_SOURCE_LINES} lines omitted]"
-            )
-            response = "\n".join(kept)
-        return _wrap(_redact_text(response))
+                compacted_diff = _compact_long_text(
+                    redacted_diff,
+                    "diff observation compacted",
+                    max_lines=_MAX_DIFF_LINES,
+                    max_chars=_MAX_DIFF_CHARS,
+                )
+                return _wrap(
+                    compacted_diff,
+                    additional_context="Changed source was represented by its bounded diff, not a full-file read.",
+                )
+        redacted_source = _redact_text(response)
+        compacted_source = _compact_long_text(
+            redacted_source,
+            "source observation compacted",
+            max_lines=_MAX_SOURCE_LINES,
+            max_chars=_MAX_SOURCE_CHARS,
+        )
+        return _wrap(compacted_source)
 
     if name == "Bash" and isinstance(response, dict):
         is_prfail = _is_prfail_command(tool_input)
         updated = dict(response)
-        updated["stdout"] = _redact_text(
-            _compact_bash_stdout(str(response.get("stdout", "")), is_prfail)
-        )
+        stdout = _redact_text(str(response.get("stdout", "")))
+        updated["stdout"] = _compact_bash_stdout(stdout, is_prfail)
         if "stderr" in response:
-            updated["stderr"] = _redact_text(str(response.get("stderr", "")))
+            stderr = _redact_text(str(response.get("stderr", "")))
+            updated["stderr"] = _cap_chars(stderr, _MAX_SUCCESS_CHARS, "command error compacted")
         return _wrap(updated)
 
     if name == "Grep" and isinstance(response, str):
-        return _wrap(_redact_text(_compact_search_output(response)))
+        return _wrap(_compact_search_output(_redact_text(response)))
 
     if name == "Glob" and isinstance(response, str):
-        return _wrap(_redact_text(_compact_glob_output(response)))
+        return _wrap(_compact_glob_output(_redact_text(response)))
 
     if name.lower().endswith("search_code"):
-        compacted, truncated = _compact_search_value(response)
-        context = f"GitHub code search result arrays are capped at {_MAX_SEARCH_ITEMS} items."
+        compacted, truncated = _compact_search_value(_redact_value(response))
+        context = (
+            f"GitHub code search observations are capped at {_MAX_SEARCH_ITEMS} items "
+            f"and {_MAX_SEARCH_CHARS} characters per text field."
+        )
         if truncated:
             context += " Additional results or long fields were omitted."
-        return _wrap(_redact_value(compacted), additional_context=context)
+        return _wrap(compacted, additional_context=context)
 
     if name.lower().endswith("get_file_contents"):
         return _bounded_github_read(event, response)
 
-    return _wrap(_redact_value(_compact_value(response)))
+    return _wrap(_compact_value(_redact_value(response)))
 
 
 def main() -> int:
