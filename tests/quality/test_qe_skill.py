@@ -377,8 +377,7 @@ class TestTheSkillAppliesWithoutBeingInvoked:
             if any("quality_gate.py" in h["command"] for h in group.get("hooks", []))
         ]
         assert matchers, "no matcher for the quality hook"
-        for tool in ("Write", "Edit"):
-            assert any(tool in m for m in matchers), f"{tool} is not matched"
+        assert matchers == ["mcp__github__create_or_update_file"]
 
     def test_the_hook_does_not_run_local_quality_gates(self):
         source = HOOK.read_text(encoding="utf-8")
@@ -413,6 +412,29 @@ class TestTheSkillAppliesWithoutBeingInvoked:
         )
         assert result.returncode == 0
         assert "degraded" in result.stderr
+
+
+    def test_remote_github_write_emits_ci_verification_context(self):
+        result = subprocess.run(
+            [sys.executable, str(HOOK)],
+            input=json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": "feature/scaffold"},
+                    "tool_response": {"commit": {"sha": "a" * 40}},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
+        )
+        assert result.returncode == 0
+        payload = json.loads(result.stdout)
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        assert "CI, Security, CodeQL" in context
+        assert "a" * 40 in context
 
     def test_the_contract_is_in_the_always_loaded_instructions(self):
         # CLAUDE.md is read every session without anybody asking for it, which
