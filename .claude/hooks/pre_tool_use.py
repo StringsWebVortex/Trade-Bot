@@ -378,6 +378,11 @@ def _route_write(tool_input: dict) -> dict:
             "permissionDecision": "deny",
             "permissionDecisionReason": "file content must be a string",
         }
+    if len(content.encode("utf-8")) > ghc.MAX_CACHED_BODY_BYTES:
+        return {
+            "permissionDecision": "deny",
+            "permissionDecisionReason": f"file content exceeds the {ghc.MAX_CACHED_BODY_BYTES}-byte write limit",
+        }
 
     store = ghc.BlobStore(ROOT / ".claude" / ".hook-state" / "gh_blobs")
     blob = store.get(path, branch)
