@@ -155,8 +155,11 @@ def _repo_matches(data: dict[str, Any]) -> bool:
 
 
 def _path_is_protected(value: str) -> bool:
-    normalized = value.replace("\\", "/").strip("/")
-    if not normalized or normalized.startswith("../") or "/../" in normalized:
+    path = Path(value.replace("\\", "/"))
+    if path.is_absolute() or ".." in path.parts:
+        return True
+    normalized = "/".join(part for part in path.parts if part not in {"", "."})
+    if not normalized:
         return True
     configured = _observation_policy().get("protected_boundary_paths", [])
     policy_paths = (
