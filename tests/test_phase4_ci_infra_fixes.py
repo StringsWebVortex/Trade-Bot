@@ -327,6 +327,11 @@ def test_command_policy_has_no_dead_sections_and_guards_env_readers():
         "sed -n 1,30p .env",
         "grep . .env",
         "python3 -c \"print(open('.env').read())\"",
+        "env | sort",
+        "env -0 | grep TOKEN",
+        "printenv | grep GITHUB_TOKEN",
+        "echo $DATABASE_URL",
+        "printf '%s' \"$GITHUB_TOKEN\"",
     ):
         assert blocked(cmd), cmd
     assert not blocked("grep -n RISK_ .env.example")
