@@ -130,6 +130,7 @@ def test_diagnostics_control_plane_paths_are_protected_in_config_and_hook():
         "common/command_schema.py",
         "common/shell_exec.py",
         "requirements-torch.txt",
+        "scripts/codex_setup.sh",
         "scripts/ci_diagnostics.py",
         "scripts/prfail",
         "scripts/apply_ci_patch.py",
