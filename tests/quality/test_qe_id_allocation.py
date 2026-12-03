@@ -109,7 +109,11 @@ class TestIdAllocation:
         # The work tree stops at REG-0009; a branch nobody has merged holds
         # REG-0010. Scanning the work tree alone hands out REG-0010 twice.
         monkeypatch.setattr(
-            refs, "_git", fake_git({"other": [_entry("REG-0009")]}, overlays_by_ref={"other": [_entry("REG-0010")]})
+            refs,
+            "_git",
+            fake_git(
+                {"other": [_entry("REG-0009")]}, overlays_by_ref={"other": [_entry("REG-0010")]}
+            ),
         )
         registry = {"entries": [_entry("REG-0009")]}
         taken = scaffold.taken_ids(registry)
@@ -138,7 +142,6 @@ class TestIdAllocation:
         assert code == 1
         assert "already exists on refs/heads/other" in captured.err
 
-
     def test_an_explicit_id_already_in_the_working_tree_is_refused(self, monkeypatch, capsys):
         monkeypatch.setattr(refs, "_git", fake_git({}))
         code = scaffold.main(_argv(entry_id="REG-0005"))
@@ -164,7 +167,6 @@ class TestIdAllocation:
         )
         entries = refs.registry_entries_at_ref(str(REPO), "refs/heads/other")
         assert {entry["id"] for entry in entries} == {"REG-0009", "REG-0010"}
-
 
 
 class TestScaffolderValidatesWithTheLoader:
@@ -243,7 +245,9 @@ class TestCollisionGate:
 
     def test_a_branch_that_allocates_nothing_is_not_examined(self, monkeypatch):
         monkeypatch.setattr(
-            qe_gate.refs, "_git", fake_git({"other": [_entry("REG-0010")]}, base_entries=[_entry("REG-0010")])
+            qe_gate.refs,
+            "_git",
+            fake_git({"other": [_entry("REG-0010")]}, base_entries=[_entry("REG-0010")]),
         )
         monkeypatch.setattr(
             qe_gate, "_read_registry_entries", lambda _p: [_entry("REG-0010")], raising=False
