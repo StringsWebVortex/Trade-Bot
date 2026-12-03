@@ -1,4 +1,5 @@
 """Tests for the Claude hook process-boundary contract."""
+
 from __future__ import annotations
 
 import json
@@ -46,7 +47,7 @@ def test_invalid_json_is_reported_as_protocol_error(raw: str) -> None:
         parse_event(raw)
 
 
-@pytest.mark.parametrize("raw", ['[]', 'null', '"event"', '1', 'true'])
+@pytest.mark.parametrize("raw", ["[]", "null", '"event"', "1", "true"])
 def test_non_object_json_is_rejected(raw: str) -> None:
     with pytest.raises(HookProtocolError, match="not a JSON object"):
         parse_event(raw)
