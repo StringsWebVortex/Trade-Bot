@@ -63,6 +63,7 @@ def valid_tree(root: Path) -> None:
                     "config/command_policy.json",
                     "config/observation_boundary.json",
                     "requirements-torch.txt",
+                    "scripts/codex_setup.sh",
                     ".github/workflows",
                     "src/agent_control",
                     "src/quality",
