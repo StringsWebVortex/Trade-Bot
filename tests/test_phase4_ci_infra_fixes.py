@@ -330,6 +330,8 @@ def test_command_policy_has_no_dead_sections_and_guards_env_readers():
     ):
         assert blocked(cmd), cmd
     assert not blocked("grep -n RISK_ .env.example")
+    assert not blocked("cat .env.example")
+    assert not blocked("head -n 10 .env.sample")
 
 
 # --- OPS-018 ---------------------------------------------------------------
