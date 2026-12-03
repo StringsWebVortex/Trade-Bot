@@ -441,7 +441,6 @@ class TestBranchAndBoundaryWrites:
             contains="Protected observation-boundary",
         )
 
-
     @pytest.mark.parametrize(
         "path",
         [
