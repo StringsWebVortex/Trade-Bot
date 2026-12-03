@@ -217,6 +217,20 @@ class TestWriteRouteEndToEnd:
         assert decision["permissionDecision"] == "deny"
         assert "bulk-rewrite cap" in decision["permissionDecisionReason"]
 
+    def test_oversized_new_file_is_refused_before_github_write(self) -> None:
+        decision = decide(
+            "mcp__github__create_or_update_file",
+            {
+                **REPO,
+                "path": "docs/oversized.md",
+                "branch": "contract/fixture",
+                "message": "oversized create",
+                "content": "x" * (ghc.MAX_CACHED_BODY_BYTES + 1),
+            },
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "write limit" in decision["permissionDecisionReason"]
+
     def test_sha_for_an_unfetched_file_is_refused(self) -> None:
         decision = decide(
             "mcp__github__create_or_update_file",
