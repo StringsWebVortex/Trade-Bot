@@ -14,14 +14,6 @@
     },
     {
       "import_root": ".",
-      "source": ".claude/hooks"
-    },
-    {
-      "import_root": ".",
-      "source": ".claude/skills/quality-engineering/scripts"
-    },
-    {
-      "import_root": ".",
       "source": "scripts/claude"
     },
     {
@@ -32,7 +24,10 @@
   "search_path": [
     ".",
     ".claude/hooks",
-    ".claude/skills/quality-engineering/scripts"
+    ".claude/skills/quality-engineering/scripts",
+    {
+      "site-package": "jsonschema"
+    }
   ],
   "python_version": "3.11.0",
   "site_package_search_strategy": "pep561"
