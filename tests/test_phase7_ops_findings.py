@@ -38,6 +38,14 @@ def _requirements_torch_spec() -> str:
     raise AssertionError("requirements.txt does not name torch")
 
 
+def _cpu_manifest_torch_spec() -> str:
+    for line in (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8").splitlines():
+        stripped = line.split("#", 1)[0].strip()
+        if re.match(r"torch(?![\\w-])", stripped):
+            return stripped.replace(" ", "")
+    raise AssertionError("requirements-torch.txt does not name torch")
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -51,7 +59,9 @@ def test_cpu_torch_prepass_matches_requirements_spec(path: str) -> None:
     """REG-1600: every CPU-index pre-pass carries requirements.txt's torch spec."""
     text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
     if path in {".github/workflows/ci.yml", "Dockerfile"}:
-        assert "-r requirements-torch.txt" in text, f"{path} does not use the shared CPU torch manifest"
+        assert "-r requirements-torch.txt" in text, (
+            f"{path} does not use the shared CPU torch manifest"
+        )
         specs = [_cpu_manifest_torch_spec()]
         assert set(specs) == {_requirements_torch_spec()}, (path, specs)
         return
