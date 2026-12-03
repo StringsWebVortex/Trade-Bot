@@ -87,7 +87,9 @@ def test_cloud_session_security_links_target_the_canonical_repository():
         assert "StringsWebVortex/Trade-Bot" in content
         assert "zulqarnain106612-cpu/Trade-Bot" not in content
     schema = json.loads((ROOT / "config/quality_registry.schema.json").read_text())
-    expected_id = "https://github.com/StringsWebVortex/Trade-Bot/config/quality_registry.schema.json"
+    expected_id = (
+        "https://github.com/StringsWebVortex/Trade-Bot/config/quality_registry.schema.json"
+    )
     assert schema["$id"] == expected_id
 
 
