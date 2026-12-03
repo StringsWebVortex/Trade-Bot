@@ -299,7 +299,7 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     body, sha, _encoding = _extract_file_body(response)
     if not isinstance(path, str) or not path or body is None or len(target) != 1:
         return _wrap(
-            {"error": "bounded GitHub file read withheld: target or file metadata missing"},
+            [{"type": "text", "text": "bounded GitHub file read withheld: target or file metadata missing"}],
             additional_context="The bounded-read contract could not be applied; raw file content was withheld.",
         )
     if sha:
@@ -307,7 +307,7 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     sliced, error = ghc.slice_to_target(body, target)
     if error:
         return _wrap(
-            {"error": f"bounded GitHub file read withheld: {error}"},
+            [{"type": "text", "text": f"bounded GitHub file read withheld: {error}"}],
             additional_context="The bounded-read target was ambiguous or invalid; raw file content was withheld.",
         )
     compacted = _redact_text(sliced)
