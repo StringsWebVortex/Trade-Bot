@@ -43,6 +43,7 @@ except Exception as exc:  # fail closed if the shared policy implementation is u
 
 REPOSITORY = "StringsWebVortex/Trade-Bot"
 _TAIL_LOG_RE = re.compile(r"\btail\s+-[a-zA-Z]*f\b")
+_MAX_SEARCH_ITEMS = 40
 _CI_TOOL_METHODS = frozenset({"get_status", "get_check_runs", "list_check_runs"})
 _ALWAYS_CI_TOOLS = frozenset({"get_workflow_run_logs", "list_workflow_run_artifacts"})
 _PR_COMMENT_RE = re.compile(r"/(?:issues|pulls?)/\d+/(?:comments|reviews)", re.IGNORECASE)
