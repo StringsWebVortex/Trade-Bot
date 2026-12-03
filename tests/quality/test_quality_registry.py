@@ -834,7 +834,9 @@ class TestTheRealRegistry:
 class TestRegistryOverlayFailures:
     def _base(self, tmp_path, entries=None):
         target = tmp_path / "quality_registry.json"
-        target.write_text(json.dumps({"entries": [] if entries is None else entries}), encoding="utf-8")
+        target.write_text(
+            json.dumps({"entries": [] if entries is None else entries}), encoding="utf-8"
+        )
         return target, target.with_suffix(".d")
 
     def test_overlay_requires_a_base_entries_array(self, tmp_path):
