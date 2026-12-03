@@ -22,6 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from types import SimpleNamespace
 
 import pytest
 
@@ -36,6 +37,8 @@ CONFIG = SKILL / "qe.config.json"
 CONFIG_SCHEMA = SKILL / "schemas" / "qe_config.schema.json"
 PLAN_SCHEMA = SKILL / "schemas" / "change_plan.schema.json"
 GATE = SKILL / "scripts" / "qe_gate.py"
+sys.path.insert(0, str(GATE.parent))
+import qe_gate  # noqa: E402
 SCAFFOLD = SKILL / "scripts" / "qe_new_requirement.py"
 HOOK = REPO / ".claude" / "hooks" / "quality_gate.py"
 SETTINGS = REPO / ".claude" / "settings.json"
@@ -210,6 +213,13 @@ class TestTheGateRunnerWorks:
         path.write_text(json.dumps(plan))
         assert self._run("--plan", str(path)).returncode == 1
 
+    def test_a_plan_with_an_undeclared_test_type_is_refused(self, tmp_path):
+        plan = self._valid_plan()
+        plan["verification"][0]["test_type"] = "governance"
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "undeclared test_type" in (result.stdout + result.stderr)
+
     def test_a_plan_with_no_test_is_refused(self, tmp_path):
         plan = {
             "summary": "Add a thing that nothing decides",
@@ -221,6 +231,54 @@ class TestTheGateRunnerWorks:
         path = tmp_path / "plan.json"
         path.write_text(json.dumps(plan))
         assert self._run("--plan", str(path)).returncode == 1
+
+
+class TestGateConfigurationAndPlanCoverage:
+    def test_invalid_gate_config_fails_closed_with_json(self, monkeypatch, tmp_path, capsys):
+        bad_config = tmp_path / "qe.config.json"
+        bad_config.write_text("{not json", encoding="utf-8")
+        monkeypatch.setattr(qe_gate, "_CONFIG_PATH", bad_config)
+        assert qe_gate.main(["--json"]) == 2
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["results"][0]["id"] == "qe-config"
+        assert payload["results"][0]["passed"] is False
+
+    def test_material_pr_requires_a_changed_valid_plan(self, monkeypatch, tmp_path):
+        plan_dir = tmp_path / "docs/quality/change-plans"
+        plan_dir.mkdir(parents=True)
+        plan = TestStrictChangePlanContract._valid_plan()
+        plan_path = plan_dir / "change.json"
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        monkeypatch.setattr(qe_gate, "_REPO", tmp_path)
+        monkeypatch.setenv("GITHUB_BASE_REF", "main")
+        monkeypatch.setattr(
+            qe_gate.subprocess,
+            "run",
+            lambda *args, **kwargs: SimpleNamespace(
+                returncode=0, stdout="src/trading.py\n", stderr=""
+            ),
+        )
+        result = qe_gate.gate_change_plans({})
+        assert result.passed is False
+        assert any("without a change plan" in item for item in result.findings)
+
+    def test_material_pr_passes_when_its_plan_is_in_the_diff(self, monkeypatch, tmp_path):
+        plan_dir = tmp_path / "docs/quality/change-plans"
+        plan_dir.mkdir(parents=True)
+        plan_path = plan_dir / "change.json"
+        plan_path.write_text(json.dumps(TestStrictChangePlanContract._valid_plan()), encoding="utf-8")
+        monkeypatch.setattr(qe_gate, "_REPO", tmp_path)
+        monkeypatch.setenv("GITHUB_BASE_REF", "main")
+        monkeypatch.setattr(
+            qe_gate.subprocess,
+            "run",
+            lambda *args, **kwargs: SimpleNamespace(
+                returncode=0,
+                stdout="src/trading.py\ndocs/quality/change-plans/change.json\n",
+                stderr="",
+            ),
+        )
+        assert qe_gate.gate_change_plans({}).passed
 
 
 class TestTheScaffolderRefusesIncoherentEntries:
