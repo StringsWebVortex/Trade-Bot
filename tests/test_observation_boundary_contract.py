@@ -654,3 +654,9 @@ def test_failure_hook_script_loads_repository_redactor_without_pythonpath(tmp_pa
     context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
     assert secret not in context
     assert "[REDACTED:GITHUB_TOKEN]" in context
+
+
+def test_prefix_compaction_preserves_line_boundaries() -> None:
+    observation = load_module(OBSERVATION, "observation_prefix_compaction")
+    result = observation._compact_prefix_text("one\ntwo\nthree", 2, 200, "source")
+    assert result == "one\ntwo\n[source: 1 lines omitted]"
