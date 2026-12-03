@@ -42,7 +42,7 @@ def _cpu_manifest_torch_spec() -> str:
     manifest = PROJECT_ROOT / "requirements-torch.txt"
     for line in manifest.read_text(encoding="utf-8").splitlines():
         stripped = line.split("#", 1)[0].strip()
-        if re.match(r"torch(?![\\w-])", stripped):
+        if re.match(r"torch(?![\w-])", stripped):
             return stripped.replace(" ", "")
     raise AssertionError("requirements-torch.txt does not name torch")
 
