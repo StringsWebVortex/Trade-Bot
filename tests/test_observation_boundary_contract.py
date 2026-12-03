@@ -67,6 +67,25 @@ def test_read_is_hard_bounded_to_eighty_lines():
     )
 
 
+def test_configured_read_line_limit_is_enforced_by_pre_tool_hook():
+    pre = load_module(PRE, "pre_boundary_configured_read_limit")
+    config = json.loads(CONFIG.read_text())
+    config["max_read_lines"] = 40
+    config["limits"]["max_source_lines"] = 80
+    event = {"tool_name": "Read", "tool_input": {"file_path": "src/example.py", "limit": 41}}
+    assert "hard 40-line" in pre._read_boundary_violation(event, config)
+
+
+def test_mcp_read_tool_patterns_match_only_the_active_github_read_routes():
+    gate = load_module(GATE, "observation_boundary_mcp_patterns")
+    config = json.loads(CONFIG.read_text())
+    assert config["native_read_tools"] == ["Read"]
+    assert config["mcp_read_tool_patterns"] == ["get_file_contents$", "search_code$"]
+    assert gate._matches_mcp_read_tool("mcp__github__get_file_contents")
+    assert gate._matches_mcp_read_tool("mcp__github__search_code")
+    assert not gate._matches_mcp_read_tool("mcp__github__get_workflow_run_logs")
+
+
 def test_policy_off_cannot_disable_observation_boundary(monkeypatch):
     pre = load_module(PRE, "pre_boundary_policy_off")
     monkeypatch.setenv("TB_COMMAND_POLICY", "off")
