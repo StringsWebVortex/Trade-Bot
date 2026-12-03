@@ -18,7 +18,6 @@ import jsonschema
 import pytest
 
 from common import shell_exec
-
 from common.command_schema import (
     COMMAND_EXEC_SCHEMA,
     ENV_MINIMAL_BASE,
