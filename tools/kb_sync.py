@@ -109,3 +109,4 @@ if __name__ == "__main__":
     IDX.parent.mkdir(exist_ok=True)
     IDX.write_text(json.dumps(new, indent=1))
     print(f"indexed {len(new['files'])} files")
+    sys.exit(0)
