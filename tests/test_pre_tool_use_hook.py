@@ -137,7 +137,7 @@ class TestApprovedGithubRoute:
         )
         assert decision["permissionDecision"] == "deny"
 
-    def test_exact_report_bound_patch_command_is_allowed(self) -> None:
+    def test_local_patch_patcher_is_denied_in_github_only_agent_mode(self) -> None:
         command = "\n".join(
             [
                 "python3 scripts/apply_ci_patch.py --pr 458 --head-sha "
@@ -153,7 +153,7 @@ class TestApprovedGithubRoute:
             ]
         )
         decision = decide("Bash", {"command": command})
-        assert decision["permissionDecision"] == "allow"
+        assert decision["permissionDecision"] == "deny"
 
     def test_report_bound_patch_command_cannot_target_protected_control_plane(self) -> None:
         command = "\n".join(
@@ -172,7 +172,7 @@ class TestApprovedGithubRoute:
         )
         decision = decide("Bash", {"command": command})
         assert decision["permissionDecision"] == "deny"
-        assert "Protected observation-boundary" in decision["permissionDecisionReason"]
+        assert decision["permissionDecisionReason"]
 
     def test_patch_command_wrappers_and_early_heredoc_terminators_are_denied(self) -> None:
         header = (
@@ -496,14 +496,13 @@ class TestSettingsWiring:
 
     def test_bash_is_gated_by_the_hook_not_by_a_bare_denial(self) -> None:
         # A bare "Bash" denial outranks every allow rule, which would kill the
-        # exact prfail report and report-bound patch commands. Bash is therefore denied for
+        # exact prfail report command. Bash is therefore denied for
         # everything else by the hook, and a hook error or timeout leaves the
         # call unexecuted.
         settings = json.loads((PROJECT_DIR / ".claude" / "settings.json").read_text())
         permissions = settings["permissions"]
         assert "Bash" not in set(permissions["deny"])
         assert "Bash(./scripts/prfail --pr *)" in set(permissions["allow"])
-        assert "Bash(python3 scripts/apply_ci_patch.py *)" in set(permissions["allow"])
         assert decide("Bash", {"command": "cat CLAUDE.md"})["permissionDecision"] == "deny"
 
     def test_live_mcp_namespaces_are_denied(self) -> None:
