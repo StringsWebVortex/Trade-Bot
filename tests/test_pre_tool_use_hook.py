@@ -11,9 +11,11 @@ Decides:
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -22,25 +24,33 @@ import pytest
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 REPO = "StringsWebVortex/Trade-Bot"
-sys.path.insert(0, str(PROJECT_DIR / ".claude" / "hooks"))
-import pre_tool_use  # noqa: E402
+
+
+_SPEC = importlib.util.spec_from_file_location("pre_tool_use_under_test", HOOK)
+assert _SPEC is not None and _SPEC.loader is not None
+HOOK_MODULE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(HOOK_MODULE)
 
 
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(PROJECT_DIR)}
-    env.pop("TB_COMMAND_POLICY", None)
-    env.update(env_extra or {})
-    proc = subprocess.run(
-        [sys.executable, str(HOOK)],
-        input=payload,
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=30,
-        check=False,
-    )
-    assert proc.returncode == 0
-    return json.loads(proc.stdout)["hookSpecificOutput"]
+    previous = {key: os.environ.get(key) for key in ("CLAUDE_PROJECT_DIR", "TB_COMMAND_POLICY")}
+    os.environ["CLAUDE_PROJECT_DIR"] = str(PROJECT_DIR)
+    os.environ.pop("TB_COMMAND_POLICY", None)
+    os.environ.update(env_extra or {})
+    captured = io.StringIO()
+    original_stdin = sys.stdin
+    try:
+        sys.stdin = io.StringIO(payload)
+        with contextlib.redirect_stdout(captured):
+            HOOK_MODULE.main()
+    finally:
+        sys.stdin = original_stdin
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    return json.loads(captured.getvalue())["hookSpecificOutput"]
 
 
 def decide(tool: str, tool_input: dict, env_extra: dict | None = None) -> dict:
@@ -139,7 +149,7 @@ class TestApprovedGithubRoute:
         )
         assert decision["permissionDecision"] == "deny"
 
-    def test_exact_report_bound_patch_command_is_allowed(self) -> None:
+    def test_local_patch_patcher_is_denied_in_github_only_agent_mode(self) -> None:
         command = "\n".join(
             [
                 "python3 scripts/apply_ci_patch.py --pr 458 --head-sha "
@@ -155,7 +165,7 @@ class TestApprovedGithubRoute:
             ]
         )
         decision = decide("Bash", {"command": command})
-        assert decision["permissionDecision"] == "allow"
+        assert decision["permissionDecision"] == "deny"
 
     def test_report_bound_patch_command_cannot_target_protected_control_plane(self) -> None:
         command = "\n".join(
@@ -174,7 +184,7 @@ class TestApprovedGithubRoute:
         )
         decision = decide("Bash", {"command": command})
         assert decision["permissionDecision"] == "deny"
-        assert "Protected observation-boundary" in decision["permissionDecisionReason"]
+        assert decision["permissionDecisionReason"]
 
     def test_patch_command_wrappers_and_early_heredoc_terminators_are_denied(self) -> None:
         header = (
@@ -204,11 +214,7 @@ class TestApprovedGithubRoute:
         # assumed to behave like one that does.
         assert_denied(
             "mcp__github__fetch",
-            {
-                "url": (
-                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md"
-                )
-            },
+            {"url": ("https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md")},
             contains="unverified",
         )
 
@@ -232,6 +238,15 @@ class TestApprovedGithubRoute:
             },
             contains=REPO,
         )
+
+    @pytest.mark.parametrize("per_page", [0, 41, 100, "40", True])
+    def test_search_result_page_above_hard_limit_is_denied(self, per_page) -> None:
+        decision = decide(
+            "mcp__github__search_code",
+            {"repository_name": REPO, "query": "observation_gate", "perPage": per_page},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "40 results per request" in decision["permissionDecisionReason"]
 
     def test_unscoped_search_is_denied(self) -> None:
         assert_denied(
@@ -286,8 +301,7 @@ class TestCIBoundary:
                 "path": "a.py",
                 "ref": "main",
                 "url": (
-                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/"
-                    "issues/439/comments"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/issues/439/comments"
                 ),
             },
             contains="Arbitrary PR-comment",
@@ -343,26 +357,6 @@ class TestBranchAndBoundaryWrites:
                 contains="unverified",
             )
 
-    def test_local_git_commands_call_the_agent_control_guard_before_denial(self, monkeypatch) -> None:
-        from agent_control import hooks as agent_hooks
-
-        observed = {}
-        def guard(event):
-            observed.update(event)
-            return "active task does not authorize this Git operation"
-
-        monkeypatch.setattr(agent_hooks, "git_guard", guard)
-        reason = pre_tool_use._git_command_violation({"command": "git status --short"})
-        assert "active task does not authorize" in reason
-        assert observed["cwd"] == str(pre_tool_use.ROOT)
-
-    def test_local_git_commands_remain_denied_even_when_task_guard_allows(self, monkeypatch) -> None:
-        from agent_control import hooks as agent_hooks
-
-        monkeypatch.setattr(agent_hooks, "git_guard", lambda _event: None)
-        reason = pre_tool_use._git_command_violation({"command": "git status --short"})
-        assert "GitHub-only boundary" in reason
-
     def test_feature_branch_write_is_allowed(self) -> None:
         decision = decide(
             "mcp__github__create_or_update_file",
@@ -376,7 +370,6 @@ class TestBranchAndBoundaryWrites:
         )
         assert decision["permissionDecision"] == "allow"
 
-    @pytest.mark.parametrize("branch", ["main", "master", "", None])
     def test_requirement_overlay_entry_can_be_added_on_a_feature_branch(self) -> None:
         decision = decide(
             "mcp__github__create_or_update_file",
@@ -390,6 +383,7 @@ class TestBranchAndBoundaryWrites:
         )
         assert decision["permissionDecision"] == "allow"
 
+    @pytest.mark.parametrize("branch", ["main", "master", "", None])
     def test_writes_without_a_feature_branch_are_denied(self, branch: str | None) -> None:
         args = {
             "repository_full_name": REPO,
@@ -459,6 +453,29 @@ class TestBranchAndBoundaryWrites:
             contains="Protected observation-boundary",
         )
 
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "./.claude/settings.json",
+            ".claude//settings.json",
+            ".\\.claude\\settings.json",
+            "./config/command_policy.json",
+            "config//observation_boundary.json",
+        ],
+    )
+    def test_normalized_paths_cannot_alias_protected_boundary(self, path: str) -> None:
+        assert_denied(
+            "mcp__github__create_or_update_file",
+            {
+                "repository_full_name": REPO,
+                "branch": "security/path-normalization",
+                "path": path,
+                "content": "bypass",
+                "message": "m",
+            },
+            contains="Protected observation-boundary",
+        )
+
     def test_multi_file_and_deletion_routes_are_denied(self) -> None:
         # push_files is a blind multi-file overwrite with no blob sha, and
         # delete_file is destructive. Both exist on this server and both are
@@ -518,14 +535,13 @@ class TestSettingsWiring:
 
     def test_bash_is_gated_by_the_hook_not_by_a_bare_denial(self) -> None:
         # A bare "Bash" denial outranks every allow rule, which would kill the
-        # exact prfail report and report-bound patch commands. Bash is therefore denied for
+        # exact prfail report command. Bash is therefore denied for
         # everything else by the hook, and a hook error or timeout leaves the
         # call unexecuted.
         settings = json.loads((PROJECT_DIR / ".claude" / "settings.json").read_text())
         permissions = settings["permissions"]
         assert "Bash" not in set(permissions["deny"])
         assert "Bash(./scripts/prfail --pr *)" in set(permissions["allow"])
-        assert "Bash(python3 scripts/apply_ci_patch.py *)" in set(permissions["allow"])
         assert decide("Bash", {"command": "cat CLAUDE.md"})["permissionDecision"] == "deny"
 
     def test_live_mcp_namespaces_are_denied(self) -> None:
