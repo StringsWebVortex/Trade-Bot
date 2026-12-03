@@ -340,9 +340,7 @@ def test_quarantine_uses_a_collision_suffix(monkeypatch, tmp_path):
     path.write_text("corrupt", encoding="utf-8")
     stamp = "20261203T120000123456"
     path.with_suffix(".corrupt").write_text("older", encoding="utf-8")
-    path.with_name(f"{path.name}.corrupt.{stamp}").write_text(
-        "collision", encoding="utf-8"
-    )
+    path.with_name(f"{path.name}.corrupt.{stamp}").write_text("collision", encoding="utf-8")
 
     class FixedDatetime:
         @staticmethod
