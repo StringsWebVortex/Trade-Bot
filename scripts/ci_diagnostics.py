@@ -228,7 +228,9 @@ def _repo_slug() -> str:
     configured = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if configured:
         if configured.casefold() != EXPECTED_REPOSITORY.casefold():
-            raise DiagnosticError("CI diagnostics are restricted to the authorized Trade-Bot repository")
+            raise DiagnosticError(
+                "CI diagnostics are restricted to the authorized Trade-Bot repository"
+            )
         return EXPECTED_REPOSITORY
     root = Path(__file__).resolve().parents[1]
     try:
