@@ -3,6 +3,7 @@
 Hook handlers stay in :mod:`src.agent_control.hooks`; this module owns only
 payload validation, dispatch metadata, and serialization at the process edge.
 """
+
 from __future__ import annotations
 
 import json
