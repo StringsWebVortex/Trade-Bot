@@ -64,10 +64,6 @@ def test_cpu_torch_prepass_matches_requirements_spec(path: str) -> None:
     )
     specs = [_cpu_manifest_torch_spec()]
     assert set(specs) == {_requirements_torch_spec()}, (path, specs)
-        return
-    specs = [s.replace(" ", "") for s in _CPU_PREPASS.findall(text)]
-    assert specs, f"{path} has no CPU torch pre-pass"
-    assert set(specs) == {_requirements_torch_spec()}, (path, specs)
 
 
 @pytest.fixture(scope="module")
