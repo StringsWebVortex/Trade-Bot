@@ -80,6 +80,8 @@ _MAX_ERROR_LINES = 3
 
 def _matches_mcp_read_tool(name: str) -> bool:
     return any(pattern.search(name.lower()) for pattern in _MCP_READ_TOOL_PATTERNS)
+
+
 _PRFAIL_RE = re.compile(r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$")
 _ERROR_KEYWORDS = ("ERROR", "FAIL", "Warning", "Exception", "Traceback", "Error")
 
