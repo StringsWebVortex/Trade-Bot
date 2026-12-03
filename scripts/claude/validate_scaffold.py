@@ -607,11 +607,9 @@ class ScaffoldValidator:
                     validator_class: Any = jsonschema.validators.validator_for(candidate_schema)
                     validator_class.check_schema(candidate_schema)
                     if candidate is not None:
-                        errors = sorted(
-                            validator_class(candidate_schema).iter_errors(candidate),
-                            key=lambda error: (list(error.path), error.message),
-                        )
-                        for error in errors:
+                        try:
+                            jsonschema.validate(instance=candidate, schema=candidate_schema)
+                        except jsonschema.ValidationError as error:
                             location = "/".join(str(part) for part in error.path) or "<root>"
                             self.error(
                                 candidate_path, f"schema violation at {location}: {error.message}"
