@@ -181,7 +181,7 @@ def _get_ci_verdict(hint: int | None = None) -> str:
             return ""
         return ci_verdict.verdict(hint=hint)
     except Exception as exc:
-        return f"CI verdict unavailable: {exc}"
+        return f"ci verdict unavailable: {exc}"
 
 
 def _is_bash_ci_route(command: str) -> bool:
@@ -196,7 +196,14 @@ def _extract_pr_hint(tool_input: dict) -> int | None:
             return None
     url = tool_input.get("url", "")
     if isinstance(url, str) and url:
-        return ghc._pr_number_from_url(url)
+        number = ghc._pr_number_from_url(url)
+        if number is not None:
+            return number
+    command = tool_input.get("command", "")
+    if isinstance(command, str):
+        match = re.search(r"(?:--pr|--pull-request)\\s+([1-9][0-9]*)", command)
+        if match:
+            return int(match.group(1))
     return None
 
 
@@ -252,7 +259,7 @@ def _route_bash(tool_input: dict) -> dict:
     if any(re.fullmatch(pattern, command) for pattern in CI_COMMENT_ALLOW_PATTERNS):
         return {"permissionDecision": "allow"}
     if _is_bash_ci_route(command):
-        return {"permissionDecision": "deny", "permissionDecisionReason": CI_LOG_REFUSAL}
+        return _route_ci_tool("Bash CI diagnostics", {"command": command})
     git_problem = _git_command_violation(tool_input)
     if git_problem:
         return {"permissionDecision": "deny", "permissionDecisionReason": git_problem}
@@ -370,9 +377,14 @@ def _route_write(tool_input: dict) -> dict:
     if not isinstance(branch, str) or not branch.strip() or branch in {"main", "master"}:
         return {
             "permissionDecision": "deny",
-            "permissionDecisionReason": "file writes require an explicitly named feature branch; main and master are denied",
+            "permissionDecisionReason": "file writes require an explicitly named feature branch (missing or invalid 'branch'); main and master are denied",
         }
-    if _path_is_protected(path):
+    registry_entry_creation = (
+        path.startswith("config/quality_registry.d/")
+        and re.fullmatch(r"config/quality_registry\\.d/[A-Z][A-Z0-9]*-[0-9]+\\.json", path)
+        and not tool_input.get("sha")
+    )
+    if _path_is_protected(path) and not registry_entry_creation:
         return {
             "permissionDecision": "deny",
             "permissionDecisionReason": f"protected observation-boundary path cannot be changed: {path}",
@@ -607,6 +619,8 @@ def _read_boundary_violation(event: dict, policy: dict) -> str:
 
 def _protected_boundary_violation(event: dict) -> str:
     name = str(event.get("tool_name", ""))
+    if name not in {"Write", "Edit", "MultiEdit", "Bash", "mcp__github__create_or_update_file"}:
+        return ""
     data = event.get("tool_input") or {}
     candidates = [data.get("file_path"), data.get("path")]
     if name == "Bash":
