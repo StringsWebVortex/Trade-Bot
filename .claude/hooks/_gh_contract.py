@@ -314,7 +314,7 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
 
 _CI_URL_RE = re.compile(
     r"(?:api\.github\.com|github\.com/)[^#\s]*"
-    r"(?:/actions/|/check-runs?|/check-suites?|/statuses/|/artifacts|/workflow_runs)",
+    r"(?:/actions/|/check-runs?|/check-suites?|/statuses/|/commits/[^/]+/status(?:es)?(?:$|[/?])|/artifacts|/workflow_runs)",
     re.IGNORECASE,
 )
 _PR_NUMBER_RE = re.compile(r"/pulls?/(\d+)")
