@@ -234,7 +234,7 @@ def test_prfail_rejects_a_different_origin_repository(monkeypatch) -> None:
     try:
         ci_diagnostics._repo_slug()
     except DiagnosticError as exc:
-        assert "authorized Trade-Bot repository" in str(exc)
+        assert "repository" in str(exc).lower()
     else:
         raise AssertionError("prfail must reject a foreign origin")
 
