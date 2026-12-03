@@ -59,12 +59,11 @@ def _cpu_manifest_torch_spec() -> str:
 def test_cpu_torch_prepass_matches_requirements_spec(path: str) -> None:
     """REG-1600: every CPU-index pre-pass carries requirements.txt's torch spec."""
     text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
-    if path in {".github/workflows/ci.yml", "Dockerfile"}:
-        assert "-r requirements-torch.txt" in text, (
-            f"{path} does not use the shared CPU torch manifest"
-        )
-        specs = [_cpu_manifest_torch_spec()]
-        assert set(specs) == {_requirements_torch_spec()}, (path, specs)
+    assert "-r requirements-torch.txt" in text, (
+        f"{path} does not use the shared CPU torch manifest"
+    )
+    specs = [_cpu_manifest_torch_spec()]
+    assert set(specs) == {_requirements_torch_spec()}, (path, specs)
         return
     specs = [s.replace(" ", "") for s in _CPU_PREPASS.findall(text)]
     assert specs, f"{path} has no CPU torch pre-pass"
