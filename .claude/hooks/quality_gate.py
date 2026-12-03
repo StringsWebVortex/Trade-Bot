@@ -83,13 +83,14 @@ def main() -> int:
     sha = _commit_sha_from_response(payload.get("tool_response"))
     context = (
         f"GitHub file write completed for {path} on {branch}. "
-        "Do not claim verification from the write response. Wait for the "
-        "required GitHub Actions CI, Security, CodeQL, and coverage gates."
+        "The local checkout was not changed. Do not claim verification from the write response. "
+        "Wait for the required GitHub Actions CI, Security, CodeQL, and coverage gates. "
+        "Use ./scripts/prfail --pr <PR_NUMBER> for bounded CI diagnostics."
     )
     if sha:
         context += f" Commit SHA: {sha}."
     else:
-        context += " The connector did not return a verifiable commit SHA."
+        context += " Commit SHA: <not returned>."
     print(
         json.dumps(
             {
