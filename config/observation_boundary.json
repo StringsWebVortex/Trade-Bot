@@ -57,6 +57,7 @@
     "pyproject.toml",
     "requirements-dev.txt",
     "requirements-pyre.txt",
+    "requirements-torch.txt",
     "requirements.txt",
     "scripts/apply_ci_patch.py",
     "scripts/arch_gate.sh",
