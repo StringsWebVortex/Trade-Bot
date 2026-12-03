@@ -4,11 +4,9 @@ Decides:
   - GOV-057 — all model-visible tool observations cross the repository boundary
 """
 
-import json
 import importlib.util
 from pathlib import Path
 
-ROOT = Path(__file__).parents[1]
 HOOK = ROOT / ".claude" / "hooks" / "observation_failure.py"
 
 
