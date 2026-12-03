@@ -34,8 +34,10 @@ jobs:
           cache-dependency-glob: |
             requirements.txt
             requirements-dev.txt
+            requirements-torch.txt
       - name: Install project and development dependencies
         run: |
+          uv pip install --system -r requirements-torch.txt
           uv pip install --system -r requirements.txt -r requirements-dev.txt
       - name: Ruff lint
         run: ruff check . --output-format=concise
@@ -101,7 +103,8 @@ jobs:
             requirements-dev.txt
       - name: Install project and test dependencies
         run: |
-          uv pip install --system --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-dev.txt
+          uv pip install --system -r requirements-torch.txt
+          uv pip install --system -r requirements.txt -r requirements-dev.txt
       - name: Run tests (sharded)
         run: |
           pytest -q \
