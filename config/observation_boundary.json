@@ -18,7 +18,8 @@
     "Read"
   ],
   "mcp_read_tool_patterns": [
-    "get_file_contents$"
+    "get_file_contents$",
+    "search_code$"
   ],
   "protected_boundary_paths": [
     ".claude/hooks/_gh_contract.py",
