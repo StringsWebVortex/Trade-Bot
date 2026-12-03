@@ -47,7 +47,7 @@ Agents must follow their frontmatter tool allowlists. Do not delegate write perm
 ## Architecture and protected policy
 
 - The standalone architecture validator is scripts/architecture/validate_arch.py; scripts/arch_gate.sh is its repository entry point.
-- Treat config/arch_baseline.json, config/command_policy.json, config/observation_boundary.json, .claude/settings.json, .claude/hooks, src/agent_control, common/command_schema.py, dependency manifests (including requirements-torch.txt), and workflow definitions as protected control-plane paths.
+- Treat config/arch_baseline.json, config/command_policy.json, config/observation_boundary.json, .claude/settings.json, .claude/hooks, src/agent_control, common/command_schema.py, dependency manifests (including requirements-torch.txt), scripts/codex_setup.sh, and workflow definitions as protected control-plane paths.
 - Do not weaken a policy, hook, test, baseline, or workflow to make a change pass. Protected-path changes require explicit owner approval.
 - The architecture gate and LAW12 regression tests are required CI checks.
 
