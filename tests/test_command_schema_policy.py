@@ -290,7 +290,7 @@ class TestEnvContainment:
         monkeypatch.setenv("TB_SECRET_MARKER", "leaked")
         result = run(
             {
-                "command": "env | grep -c TB_SECRET_MARKER",
+                "command": "python3 -c \"import os; print('0' if 'TB_SECRET_MARKER' not in os.environ else '1')\"",
                 "output_policy": {"max_lines": 2},
                 "env": {"inherit": True, "allowlist": ["PATH"]},
             }
