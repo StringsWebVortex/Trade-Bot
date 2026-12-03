@@ -59,3 +59,9 @@ def test_plan_tolerates_prose_around_the_json_array():
     text = 'Here you go:\n```json\n["a", "b"]\n```\nHope that helps!'
     with patch("orchestrator.planner.run_claude", return_value={"result": text}):
         assert plan("goal") == ["a", "b"]
+
+
+def test_plan_reraises_when_prose_contains_no_json_array():
+    with patch("orchestrator.planner.run_claude", return_value={"result": "no JSON here"}):
+        with pytest.raises(json.JSONDecodeError):
+            plan("goal")
