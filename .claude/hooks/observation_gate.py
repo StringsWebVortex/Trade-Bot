@@ -65,8 +65,10 @@ _MAX_DIFF_CHARS = _bounded_limit("max_diff_chars", 10000, 10000)
 _MAX_SEARCH_CHARS = _bounded_limit("max_search_chars", 6000, 6000)
 _DEFAULT_MCP_READ_PATTERNS = ("get_file_contents$", "search_code$")
 _raw_mcp_patterns = _LIMITS.get("mcp_read_tool_patterns", _DEFAULT_MCP_READ_PATTERNS)
-if not isinstance(_raw_mcp_patterns, (list, tuple)) or not _raw_mcp_patterns or any(
-    not isinstance(pattern, str) or not pattern for pattern in _raw_mcp_patterns
+if (
+    not isinstance(_raw_mcp_patterns, (list, tuple))
+    or not _raw_mcp_patterns
+    or any(not isinstance(pattern, str) or not pattern for pattern in _raw_mcp_patterns)
 ):
     _raw_mcp_patterns = _DEFAULT_MCP_READ_PATTERNS
 try:
