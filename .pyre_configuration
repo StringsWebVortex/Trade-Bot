@@ -1,18 +1,39 @@
 {
   "source_directories": [
-    "src",
-    "kg",
-    "rag_mongo",
-    "orchestrator",
-    "common",
-    "tools",
-    "review",
-    "tests"
+    {
+      "import_root": ".",
+      "source": "src/agent_control"
+    },
+    {
+      "import_root": ".",
+      "source": "src/quality"
+    },
+    {
+      "import_root": ".",
+      "source": "common"
+    },
+    {
+      "import_root": ".",
+      "source": ".claude/hooks"
+    },
+    {
+      "import_root": ".",
+      "source": ".claude/skills/quality-engineering/scripts"
+    },
+    {
+      "import_root": ".",
+      "source": "scripts/claude"
+    },
+    {
+      "import_root": ".",
+      "source": "scripts/architecture"
+    }
   ],
   "search_path": [
     ".",
-    "tests",
+    ".claude/hooks",
     ".claude/skills/quality-engineering/scripts"
   ],
-  "python_version": "3.11"
+  "python_version": "3.11",
+  "site_package_search_strategy": "pep561"
 }
