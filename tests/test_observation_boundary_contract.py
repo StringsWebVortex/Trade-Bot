@@ -375,9 +375,15 @@ def test_source_observation_redacts_before_applying_character_limit():
 
 def test_changed_source_diff_observation_uses_diff_character_limit(monkeypatch):
     gate = load_module(GATE, "observation_boundary_diff_char_limit")
-    monkeypatch.setattr(gate, "_git_diff_for_path", lambda _path: "diff --git a/x b/x\\n" + ("x" * 20000))
+    monkeypatch.setattr(
+        gate, "_git_diff_for_path", lambda _path: "diff --git a/x b/x\\n" + ("x" * 20000)
+    )
     result = gate.transform(
-        {"tool_name": "Read", "tool_input": {"file_path": "src/x.py"}, "tool_response": "raw source"}
+        {
+            "tool_name": "Read",
+            "tool_input": {"file_path": "src/x.py"},
+            "tool_response": "raw source",
+        }
     )["hookSpecificOutput"]["updatedToolOutput"]
     assert result.startswith("[diff-first: changed source")
     assert len(result) <= gate._MAX_DIFF_CHARS
@@ -469,18 +475,18 @@ def test_failure_hook_withholds_non_string_error_payloads(payload):
 def test_failure_hook_withholds_raw_error_when_redactor_is_unavailable(monkeypatch):
     failure = load_module(FAILURE, "observation_failure_no_redactor")
     monkeypatch.setattr(failure, "redact", None)
-    context = failure.transform({"error": "Error: private details"})[
-        "hookSpecificOutput"
-    ]["additionalContext"]
+    context = failure.transform({"error": "Error: private details"})["hookSpecificOutput"][
+        "additionalContext"
+    ]
     assert "withheld" in context
     assert "private details" not in context
 
 
 def test_failure_hook_context_has_a_hard_character_limit():
     failure = load_module(FAILURE, "observation_failure_limit")
-    context = failure.transform({"error": "ERROR " + ("x" * 10000)})[
-        "hookSpecificOutput"
-    ]["additionalContext"]
+    context = failure.transform({"error": "ERROR " + ("x" * 10000)})["hookSpecificOutput"][
+        "additionalContext"
+    ]
     assert len(context) <= failure._MAX_CONTEXT_CHARS
 
 
