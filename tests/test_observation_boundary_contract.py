@@ -333,6 +333,100 @@ def test_github_code_search_observation_caps_nested_result_lists():
     assert "Additional results" in result["additionalContext"]
 
 
+def test_observation_char_limits_match_the_configured_hard_ceilings():
+    gate = load_module(GATE, "observation_boundary_char_limits")
+    limits = json.loads(CONFIG.read_text())["limits"]
+    assert gate._MAX_SUCCESS_CHARS == min(limits["max_success_chars"], 6000)
+    assert gate._MAX_SOURCE_CHARS == min(limits["max_source_chars"], 6000)
+    assert gate._MAX_DIFF_CHARS == min(limits["max_diff_chars"], 10000)
+    assert gate._MAX_SEARCH_CHARS == min(limits["max_search_chars"], 6000)
+
+
+def test_generic_tool_observation_is_capped_by_success_char_limit():
+    gate = load_module(GATE, "observation_boundary_success_char_limit")
+    result = gate.transform(
+        {"tool_name": "mcp__github__unknown_result", "tool_input": {}, "tool_response": "x" * 20000}
+    )["hookSpecificOutput"]["updatedToolOutput"]
+    assert len(result) <= gate._MAX_SUCCESS_CHARS
+
+
+def test_source_observation_redacts_before_applying_character_limit():
+    gate = load_module(GATE, "observation_boundary_source_char_limit")
+    secret = "ghp_" + "A" * 36
+    response = f"{secret} " + ("x" * 20000)
+    result = gate.transform(
+        {"tool_name": "Read", "tool_input": {"file_path": "README.md"}, "tool_response": response}
+    )["hookSpecificOutput"]["updatedToolOutput"]
+    assert secret not in result
+    assert len(result) <= gate._MAX_SOURCE_CHARS
+
+
+def test_changed_source_diff_observation_uses_diff_character_limit(monkeypatch):
+    gate = load_module(GATE, "observation_boundary_diff_char_limit")
+    monkeypatch.setattr(gate, "_git_diff_for_path", lambda _path: "diff --git a/x b/x\\n" + ("x" * 20000))
+    result = gate.transform(
+        {"tool_name": "Read", "tool_input": {"file_path": "src/x.py"}, "tool_response": "raw source"}
+    )["hookSpecificOutput"]["updatedToolOutput"]
+    assert result.startswith("[diff-first: changed source")
+    assert len(result) <= gate._MAX_DIFF_CHARS
+
+
+def test_github_code_search_text_fields_use_search_character_limit():
+    gate = load_module(GATE, "observation_boundary_search_char_limit")
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__search_code",
+            "tool_input": {},
+            "tool_response": {"results": [{"snippet": "x" * 20000}]},
+        }
+    )["hookSpecificOutput"]["updatedToolOutput"]
+    assert len(result["results"][0]["snippet"]) <= gate._MAX_SEARCH_CHARS
+
+
+def test_bash_stdout_and_stderr_use_success_character_limit():
+    gate = load_module(GATE, "observation_boundary_bash_char_limit")
+    result = gate.transform(
+        {
+            "tool_name": "Bash",
+            "tool_input": {"command": "echo ordinary"},
+            "tool_response": {"stdout": "x" * 20000, "stderr": "y" * 20000},
+        }
+    )["hookSpecificOutput"]["updatedToolOutput"]
+    assert len(result["stdout"]) <= gate._MAX_SUCCESS_CHARS
+    assert len(result["stderr"]) <= gate._MAX_SUCCESS_CHARS
+
+
+def test_bounded_github_file_read_uses_source_character_limit(tmp_path, monkeypatch):
+    gate = load_module(GATE, "observation_boundary_github_source_char_limit")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    sha = "b" * 40
+    body = "\\n".join(f"line {number} " + ("x" * 1800) for number in range(1, 7))
+    resource = {
+        "type": "resource",
+        "resource": {
+            "uri": "repo://StringsWebVortex/Trade-Bot/src/example.py",
+            "mimeType": "text/plain",
+            "text": body,
+        },
+    }
+    response = {
+        "content": [
+            {"type": "text", "text": f"successfully downloaded text file (SHA: {sha})"},
+            resource,
+        ]
+    }
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__get_file_contents",
+            "tool_input": {"path": "src/example.py", "ref": "feature/test", "tb_lines": "1-6"},
+            "tool_response": response,
+        }
+    )["hookSpecificOutput"]["updatedToolOutput"]
+    bounded = next(item["resource"]["text"] for item in result if item.get("type") == "resource")
+    assert len(bounded) <= gate._MAX_SOURCE_CHARS
+    assert body not in bounded
+
+
 def test_failure_hook_emits_supported_post_tool_use_failure_output():
     failure = load_module(FAILURE, "observation_failure_contract")
     result = failure.transform({"error": "Exit code 1\\nError: missing module"})
