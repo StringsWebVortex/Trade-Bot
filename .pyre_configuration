@@ -30,5 +30,5 @@
     }
   ],
   "python_version": "3.11.0",
-  "site_package_search_strategy": "pep561"
+  "site_package_search_strategy": "all"
 }
