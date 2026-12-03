@@ -147,6 +147,7 @@ class TestTheExpensiveInstallIsCached:
         assert len(uv) == 1
         assert uv[0]["with"]["enable-cache"] is True
         assert "requirements.txt" in uv[0]["with"]["cache-dependency-glob"]
+        assert "requirements-torch.txt" in uv[0]["with"]["cache-dependency-glob"]
         assert _run_bodies(job).count("uv pip install --system") == 2
         assert "-r requirements-torch.txt" in _run_bodies(job)
 
