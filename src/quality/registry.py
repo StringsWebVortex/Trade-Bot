@@ -539,7 +539,9 @@ def read_registry_document(path: Path | None = None) -> dict[str, Any]:
     entries = raw.get("entries") if isinstance(raw, dict) else None
     if not isinstance(entries, list):
         if overlay.exists():
-            raise RegistryError(f"{target.name} must contain an entries array before overlays can be loaded")
+            raise RegistryError(
+                f"{target.name} must contain an entries array before overlays can be loaded"
+            )
         return raw  # the schema reports the malformed base document
     if not overlay.exists():
         return raw

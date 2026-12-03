@@ -1,4 +1,5 @@
 """PostToolUse boundary: diff-first, bounded, redacted, replaceable observations."""
+
 from __future__ import annotations
 
 import base64
@@ -18,6 +19,7 @@ import _gh_contract as ghc  # noqa: E402
 
 try:
     from common.command_schema import redact
+
     _REDACTION_AVAILABLE = True
 except Exception:
     _REDACTION_AVAILABLE = False
@@ -103,7 +105,9 @@ def _compact_long_text(text: str, label: str = "observation compacted") -> str:
     errors = _extract_important_lines(lines)
     if errors:
         kept = errors[:_MAX_ERROR_LINES]
-        return "\n".join(kept + [f"[{label}: {len(lines)} lines; showing {len(kept)} error/warning lines]"])
+        return "\n".join(
+            kept + [f"[{label}: {len(lines)} lines; showing {len(kept)} error/warning lines]"]
+        )
     tail = next((line for line in reversed(lines) if line.strip()), "")
     suffix = f"[{label}: {len(lines)} lines]"
     return f"{tail}\n{suffix}" if tail else suffix
@@ -116,14 +120,28 @@ def _compact_bash_stdout(stdout: str, is_prfail: bool) -> str:
     errors = _extract_important_lines(lines)
     if len(errors) > _MAX_ERROR_LINES:
         kept = errors[:_MAX_ERROR_LINES]
-        return "\n".join(kept + [f"[observation compacted: {len(lines)} lines, {len(errors)} errors; showing first {_MAX_ERROR_LINES}]"])
+        return "\n".join(
+            kept
+            + [
+                f"[observation compacted: {len(lines)} lines, {len(errors)} errors; showing first {_MAX_ERROR_LINES}]"
+            ]
+        )
     if len(lines) <= _MAX_SUCCESS_LINES:
         return stdout
     if errors:
         kept = errors[:_MAX_ERROR_LINES]
-        return "\n".join(kept + [f"[observation compacted: {len(lines)} lines total, showing {len(kept)} error lines]"])
+        return "\n".join(
+            kept
+            + [
+                f"[observation compacted: {len(lines)} lines total, showing {len(kept)} error lines]"
+            ]
+        )
     tail = next((line for line in reversed(lines) if line.strip()), "")
-    return f"{tail}\n[observation compacted: {len(lines)} lines total]" if tail else f"[observation compacted: {len(lines)} lines total]"
+    return (
+        f"{tail}\n[observation compacted: {len(lines)} lines total]"
+        if tail
+        else f"[observation compacted: {len(lines)} lines total]"
+    )
 
 
 def _compact_search_output(raw: str) -> str:
@@ -221,7 +239,11 @@ def _extract_file_body(response: Any) -> tuple[str | None, str, str]:
                     match = re.search(r"\bSHA:\s*([0-9a-f]{40})\b", text, re.IGNORECASE)
                     if match and not sha:
                         sha = match.group(1)
-                    if body is None and not match and not text.lower().startswith("successfully downloaded"):
+                    if (
+                        body is None
+                        and not match
+                        and not text.lower().startswith("successfully downloaded")
+                    ):
                         body = text
             elif kind == "resource":
                 resource = item.get("resource")
@@ -260,7 +282,8 @@ def _replace_content_blocks(blocks: list, body: str) -> list:
         if item.get("type") == "text":
             text = item.get("text")
             is_status = isinstance(text, str) and (
-                "successfully downloaded" in text.lower() or re.search(r"\bSHA:\s*[0-9a-f]{40}\b", text, re.IGNORECASE)
+                "successfully downloaded" in text.lower()
+                or re.search(r"\bSHA:\s*[0-9a-f]{40}\b", text, re.IGNORECASE)
             )
             if not replaced and isinstance(text, str) and not is_status:
                 result.append({**item, "text": body})
@@ -281,7 +304,11 @@ def _replace_file_body(response: Any, body: str) -> Any:
         content = response.get("content")
         if isinstance(content, list):
             return _replace_content_blocks(content, body)
-        if isinstance(content, str) or isinstance(response.get("body"), str) or isinstance(response.get("text"), str):
+        if (
+            isinstance(content, str)
+            or isinstance(response.get("body"), str)
+            or isinstance(response.get("text"), str)
+        ):
             return body
         return [{"type": "text", "text": body}]
     if isinstance(response, list):
@@ -293,7 +320,9 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     tool_input = event.get("tool_input") or {}
     path = tool_input.get("path", "")
     branch = str(tool_input.get("ref") or tool_input.get("branch") or "main")
-    supplied_target = {key: tool_input[key] for key in ("tb_lines", "tb_anchor") if key in tool_input}
+    supplied_target = {
+        key: tool_input[key] for key in ("tb_lines", "tb_anchor") if key in tool_input
+    }
     stored_target = (
         ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets").pop(path, branch)
         if isinstance(path, str) and path
@@ -301,14 +330,24 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     )
     if supplied_target and stored_target and supplied_target != stored_target:
         return _wrap(
-            [{"type": "text", "text": "bounded GitHub file read withheld: conflicting read targets"}],
+            [
+                {
+                    "type": "text",
+                    "text": "bounded GitHub file read withheld: conflicting read targets",
+                }
+            ],
             additional_context="The bounded-read target changed between permission and observation; raw file content was withheld.",
         )
     target = supplied_target or stored_target or {}
     body, sha, _encoding = _extract_file_body(response)
     if not isinstance(path, str) or not path or body is None or len(target) != 1:
         return _wrap(
-            [{"type": "text", "text": "bounded GitHub file read withheld: target or file metadata missing"}],
+            [
+                {
+                    "type": "text",
+                    "text": "bounded GitHub file read withheld: target or file metadata missing",
+                }
+            ],
             additional_context="The bounded-read contract could not be applied; raw file content was withheld.",
         )
     if sha:
@@ -344,20 +383,26 @@ def transform(event: dict) -> dict:
             diff = _git_diff_for_path(path)
             if diff.strip():
                 return _wrap(
-                    _redact_text("[diff-first: changed source; raw file contents withheld]\n" + diff),
+                    _redact_text(
+                        "[diff-first: changed source; raw file contents withheld]\n" + diff
+                    ),
                     additional_context="Changed source was represented by its diff, not a full-file read.",
                 )
         lines = response.splitlines()
         if len(lines) > _MAX_SOURCE_LINES:
             kept = lines[:_MAX_SOURCE_LINES]
-            kept.append(f"[source observation compacted: {len(lines) - _MAX_SOURCE_LINES} lines omitted]")
+            kept.append(
+                f"[source observation compacted: {len(lines) - _MAX_SOURCE_LINES} lines omitted]"
+            )
             response = "\n".join(kept)
         return _wrap(_redact_text(response))
 
     if name == "Bash" and isinstance(response, dict):
         is_prfail = _is_prfail_command(tool_input)
         updated = dict(response)
-        updated["stdout"] = _redact_text(_compact_bash_stdout(str(response.get("stdout", "")), is_prfail))
+        updated["stdout"] = _redact_text(
+            _compact_bash_stdout(str(response.get("stdout", "")), is_prfail)
+        )
         if "stderr" in response:
             updated["stderr"] = _redact_text(str(response.get("stderr", "")))
         return _wrap(updated)
@@ -381,8 +426,13 @@ def main() -> int:
             raise ValueError("hook payload must be an object")
         result = transform(payload)
     except Exception as exc:
-        withheld = "[observation withheld: boundary processing failed; raw tool output is not exposed]"
-        result = _wrap(withheld, additional_context=f"Observation boundary failed closed ({type(exc).__name__}); raw output was withheld.")
+        withheld = (
+            "[observation withheld: boundary processing failed; raw tool output is not exposed]"
+        )
+        result = _wrap(
+            withheld,
+            additional_context=f"Observation boundary failed closed ({type(exc).__name__}); raw output was withheld.",
+        )
     print(json.dumps(result))
     return 0
 

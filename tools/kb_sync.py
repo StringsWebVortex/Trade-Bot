@@ -5,6 +5,7 @@ Usage:
   python tools/kb_sync.py --file P   # fast update for one file (post-edit hook)
   python tools/kb_sync.py --check    # exit 1 if index is stale/orphaned/unindexed
 """
+
 import ast
 import hashlib
 import json
@@ -14,7 +15,10 @@ import sys
 from pathlib import Path
 
 IDX = Path(".kb/index.json")
-JS_SYM = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:function\s+(\w+)|class\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?\()", re.M)
+JS_SYM = re.compile(
+    r"^\s*(?:export\s+)?(?:async\s+)?(?:function\s+(\w+)|class\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?\()",
+    re.M,
+)
 SKIP = ("node_modules/", "dist/", "build/", ".kb/")
 SKIP_EXT = (".lock", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".pyc", ".min.js")
 
@@ -44,14 +48,18 @@ def symbols(p):
     src = p.read_text(errors="ignore")
     if p.suffix == ".py":
         try:
-            return [{"name": n.name, "kind": type(n).__name__, "line": n.lineno, "end": n.end_lineno}
-                    for n in ast.walk(ast.parse(src))
-                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+            return [
+                {"name": n.name, "kind": type(n).__name__, "line": n.lineno, "end": n.end_lineno}
+                for n in ast.walk(ast.parse(src))
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            ]
         except SyntaxError:
             return [{"error": "syntax"}]
     if p.suffix in (".js", ".jsx", ".ts", ".tsx"):  # regex for now; tree-sitter is more accurate
-        return [{"name": next(g for g in m.groups() if g), "line": src[:m.start()].count("\n") + 1}
-                for m in JS_SYM.finditer(src)]
+        return [
+            {"name": next(g for g in m.groups() if g), "line": src[: m.start()].count("\n") + 1}
+            for m in JS_SYM.finditer(src)
+        ]
     return []
 
 

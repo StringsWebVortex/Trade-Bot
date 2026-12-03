@@ -68,7 +68,11 @@ def test_remote_write_without_commit_sha_is_explicit(monkeypatch, capsys):
 
 
 def test_non_edit_tool_without_file_path_is_a_noop(monkeypatch, capsys):
-    code, output = _run({"tool_name": "Bash", "tool_input": {"command": "./scripts/prfail --pr 559"}}, monkeypatch, capsys)
+    code, output = _run(
+        {"tool_name": "Bash", "tool_input": {"command": "./scripts/prfail --pr 559"}},
+        monkeypatch,
+        capsys,
+    )
     assert (code, output.out, output.err) == (0, "", "")
 
 
@@ -84,7 +88,10 @@ def test_native_policy_edit_runs_both_local_validators(monkeypatch, capsys, tmp_
     (tmp_path / ".claude").mkdir()
     (tmp_path / "config").mkdir()
     code, output = _run(
-        {"tool_name": "Edit", "tool_input": {"file_path": ".claude/skills/quality-engineering/SKILL.md"}},
+        {
+            "tool_name": "Edit",
+            "tool_input": {"file_path": ".claude/skills/quality-engineering/SKILL.md"},
+        },
         monkeypatch,
         capsys,
     )

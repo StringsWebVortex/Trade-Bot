@@ -1,4 +1,5 @@
 """GitHub route contract — tool inventory, delta patch, write budget, blob store."""
+
 from __future__ import annotations
 
 import hashlib
@@ -62,10 +63,7 @@ def apply_delta(base: str, patch: str) -> Result:
     if len(blocks) > HARD_MAX_DELTA_BLOCKS:
         return Result(
             ok=False,
-            reason=(
-                f"at most {HARD_MAX_DELTA_BLOCKS} delta blocks are allowed; "
-                f"got {len(blocks)}"
-            ),
+            reason=(f"at most {HARD_MAX_DELTA_BLOCKS} delta blocks are allowed; got {len(blocks)}"),
         )
 
     result = base
@@ -135,7 +133,11 @@ class BlobStore:
         now = time.time()
         for cached in self._dir.iterdir():
             try:
-                if cached.is_file() and not cached.is_symlink() and now - cached.stat().st_mtime > BLOB_TTL_SECONDS:
+                if (
+                    cached.is_file()
+                    and not cached.is_symlink()
+                    and now - cached.stat().st_mtime > BLOB_TTL_SECONDS
+                ):
                     cached.unlink()
             except OSError:
                 continue
@@ -165,7 +167,9 @@ class BlobStore:
             return None
         if not isinstance(value, dict) or not isinstance(value.get("body"), str):
             return None
-        if not isinstance(value.get("sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", value["sha"], re.IGNORECASE):
+        if not isinstance(value.get("sha"), str) or not re.fullmatch(
+            r"[0-9a-f]{40}", value["sha"], re.IGNORECASE
+        ):
             return None
         if len(value["body"].encode("utf-8")) > MAX_CACHED_BODY_BYTES:
             return None
@@ -222,6 +226,7 @@ class ReadTargetStore:
 # Read target validation and slicer
 # ---------------------------------------------------------------------------
 
+
 def validate_read_target(target: dict) -> str:
     if not isinstance(target, dict) or len(target) != 1:
         return "exactly one bounded-read target is required"
@@ -237,11 +242,16 @@ def validate_read_target(target: dict) -> str:
         return ""
     if "tb_anchor" in target:
         anchor = target["tb_anchor"]
-        if not isinstance(anchor, str) or not anchor.strip() or len(anchor) > 256 or "\n" in anchor or "\r" in anchor:
+        if (
+            not isinstance(anchor, str)
+            or not anchor.strip()
+            or len(anchor) > 256
+            or "\n" in anchor
+            or "\r" in anchor
+        ):
             return "tb_anchor must be a non-empty, single-line string of at most 256 characters"
         return ""
     return "unrecognized bounded-read target"
-
 
 
 def slice_to_target(body: str, target: dict) -> tuple[str, str]:

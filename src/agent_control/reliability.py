@@ -235,9 +235,7 @@ def record_ci_verdict(
                     event["resolved_by_sha"] = sha
                     event["resolved_at"] = _now()
         else:
-            fp = fingerprint(
-                "ci", pr, ",".join(failed_check_names), re.sub(r"\s+", " ", notice)
-            )
+            fp = fingerprint("ci", pr, ",".join(failed_check_names), re.sub(r"\s+", " ", notice))
             previous = [event for event in data["events"] if event.get("fingerprint") == fp]
             data["events"].append(
                 {

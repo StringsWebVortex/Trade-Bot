@@ -172,7 +172,9 @@ class TestTheCanonicalReportCommandStaysOpen:
         assert not is_ci_log_access(command)
 
     def test_local_patch_applier_is_not_an_agent_or_shell_runtime_route(self) -> None:
-        command = "python3 scripts/apply_ci_patch.py --pr 458 --head-sha " + "a" * 40 + " --patch-stdin"
+        command = (
+            "python3 scripts/apply_ci_patch.py --pr 458 --head-sha " + "a" * 40 + " --patch-stdin"
+        )
         assert is_local_check_execution(command)
         assert not is_ci_log_access(command)
 

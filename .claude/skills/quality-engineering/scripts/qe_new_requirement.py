@@ -1,4 +1,5 @@
 """Scaffold schema-valid quality-registry entries with branch-wide ID allocation."""
+
 from __future__ import annotations
 
 import argparse
@@ -62,9 +63,9 @@ def next_id(taken: dict[str, str], prefix: str) -> str:
         raise ValueError(f"invalid ID prefix {prefix!r}")
     width = 3 if prefix == "INV-" or prefix not in {"REG-", "SEC-"} else 4
     existing = {
-        int(entry_id[len(prefix):])
+        int(entry_id[len(prefix) :])
         for entry_id in taken
-        if entry_id.startswith(prefix) and entry_id[len(prefix):].isdigit()
+        if entry_id.startswith(prefix) and entry_id[len(prefix) :].isdigit()
     }
     number = max(existing, default=0) + 1
     if number >= 10**width:
@@ -98,7 +99,9 @@ def _write_overlay(entry: dict) -> Path:
     OVERLAY_DIR.mkdir(parents=True, exist_ok=True)
     output = OVERLAY_DIR / f"{entry['id']}.json"
     if output.exists() or output.is_symlink():
-        raise RegistryError(f"registry overlay {output.name} already exists; refusing to overwrite it")
+        raise RegistryError(
+            f"registry overlay {output.name} already exists; refusing to overwrite it"
+        )
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=OVERLAY_DIR, prefix=".qe-entry-", delete=False
     ) as handle:
@@ -125,7 +128,10 @@ def main(argv: list[str]) -> int:
         print("[error] --test-type requires at least one --test", file=sys.stderr)
         return 1
     if args.status == "accepted_gap":
-        print("[error] accepted_gap must be written by hand; a waiver is an explicit review decision", file=sys.stderr)
+        print(
+            "[error] accepted_gap must be written by hand; a waiver is an explicit review decision",
+            file=sys.stderr,
+        )
         return 1
 
     try:
@@ -141,11 +147,17 @@ def main(argv: list[str]) -> int:
                 raise RegistryError(f"entry {entry_id!r} already exists on {taken[entry_id]}")
 
         if args.test and args.status == "planned":
-            raise RegistryError("planned status must not name a test; add verification when marking it verified")
+            raise RegistryError(
+                "planned status must not name a test; add verification when marking it verified"
+            )
         if args.status == "verified" and not args.test:
-            raise RegistryError("verified status requires at least one --test; verified is a claim about evidence")
+            raise RegistryError(
+                "verified status requires at least one --test; verified is a claim about evidence"
+            )
         if args.status in {"planned", "partial"} and not args.planned_in:
-            raise RegistryError(f"{args.status} status requires --planned-in naming its owning phase")
+            raise RegistryError(
+                f"{args.status} status requires --planned-in naming its owning phase"
+            )
 
         if entry_id.startswith("REG-"):
             kind = "regression"
@@ -171,8 +183,7 @@ def main(argv: list[str]) -> int:
             entry["planned_in"] = args.planned_in
         if args.test:
             entry["verification"] = [
-                {"test": test, "test_type": args.test_type or "regression"}
-                for test in args.test
+                {"test": test, "test_type": args.test_type or "regression"} for test in args.test
             ]
 
         candidate = {**registry, "entries": [*registry.get("entries", []), entry]}

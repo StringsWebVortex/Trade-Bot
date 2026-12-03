@@ -307,7 +307,10 @@ class TestCiRequestsReceiveOnlyTheVerdict:
     def test_a_pull_request_url_also_identifies_the_target(self, fake_verdict) -> None:
         decide(
             "mcp__github__get_workflow_run_logs",
-            {**REPO, "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/pulls/88/checks"},
+            {
+                **REPO,
+                "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/pulls/88/checks",
+            },
         )
         assert fake_verdict.seen_hint == 88
 
@@ -439,4 +442,6 @@ def test_blob_store_rejects_noncanonical_sha(tmp_path):
 def test_blob_store_rejects_source_bodies_over_two_megabytes(tmp_path):
     store = ghc.BlobStore(tmp_path / "blobs")
     with pytest.raises(ValueError, match="2 MB"):
-        store.put("src/example.py", "feature/test", "x" * (ghc.MAX_CACHED_BODY_BYTES + 1), sha="a" * 40)
+        store.put(
+            "src/example.py", "feature/test", "x" * (ghc.MAX_CACHED_BODY_BYTES + 1), sha="a" * 40
+        )

@@ -202,11 +202,7 @@ class TestApprovedGithubRoute:
         # assumed to behave like one that does.
         assert_denied(
             "mcp__github__fetch",
-            {
-                "url": (
-                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md"
-                )
-            },
+            {"url": ("https://api.github.com/repos/StringsWebVortex/Trade-Bot/contents/CLAUDE.md")},
             contains="unverified",
         )
 
@@ -284,8 +280,7 @@ class TestCIBoundary:
                 "path": "a.py",
                 "ref": "main",
                 "url": (
-                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/"
-                    "issues/439/comments"
+                    "https://api.github.com/repos/StringsWebVortex/Trade-Bot/issues/439/comments"
                 ),
             },
             contains="Arbitrary PR-comment",

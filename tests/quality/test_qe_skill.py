@@ -267,7 +267,9 @@ class TestGateConfigurationAndPlanCoverage:
         plan_dir = tmp_path / "docs/quality/change-plans"
         plan_dir.mkdir(parents=True)
         plan_path = plan_dir / "change.json"
-        plan_path.write_text(json.dumps(TestStrictChangePlanContract._valid_plan()), encoding="utf-8")
+        plan_path.write_text(
+            json.dumps(TestStrictChangePlanContract._valid_plan()), encoding="utf-8"
+        )
         monkeypatch.setattr(qe_gate, "_REPO", tmp_path)
         monkeypatch.setenv("GITHUB_BASE_REF", "main")
         monkeypatch.setattr(
@@ -439,12 +441,14 @@ class TestStrictChangePlanContract:
             "summary": "Add a bounded loss guard for each individual symbol.",
             "change_class": "production_behaviour",
             "requirements": [{"id": "RISK-099", "new": True, "status_after": "verified"}],
-            "verification": [{
-                "test": "tests/trading/invariants/test_per_symbol_loss.py",
-                "test_type": "risk",
-                "decides": "A position breaching the per-symbol loss ceiling is refused.",
-                "new": True,
-            }],
+            "verification": [
+                {
+                    "test": "tests/trading/invariants/test_per_symbol_loss.py",
+                    "test_type": "risk",
+                    "decides": "A position breaching the per-symbol loss ceiling is refused.",
+                    "new": True,
+                }
+            ],
             "failure_mode": "One symbol can consume the portfolio loss budget.",
             "blast_radius": "funds",
             "rollback": "Revert the change; no persistent state migration is introduced.",

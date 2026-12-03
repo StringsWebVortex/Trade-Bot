@@ -373,8 +373,15 @@ def test_github_mcp_resource_link_without_file_text_is_withheld(tmp_path, monkey
             "tool_input": {"path": "large.bin", "ref": "feature/agent-work", "tb_lines": "1-2"},
             "tool_response": {
                 "content": [
-                    {"type": "text", "text": "File is too large to display (SHA: " + "b" * 40 + ")"},
-                    {"type": "resource_link", "uri": "https://example.invalid/download", "name": "large.bin"},
+                    {
+                        "type": "text",
+                        "text": "File is too large to display (SHA: " + "b" * 40 + ")",
+                    },
+                    {
+                        "type": "resource_link",
+                        "uri": "https://example.invalid/download",
+                        "name": "large.bin",
+                    },
                 ]
             },
         }
@@ -399,14 +406,21 @@ def test_github_read_target_is_consumed_once_after_mcp_dispatch(tmp_path, monkey
             "tool_input": {"path": path, "ref": branch},
             "tool_response": {
                 "content": [
-                    {"type": "text", "text": "successfully downloaded text file (SHA: " + "c" * 40 + ")"},
-                    {"type": "resource", "resource": {"uri": "repo://file", "mimeType": "text/plain", "text": body}},
+                    {
+                        "type": "text",
+                        "text": "successfully downloaded text file (SHA: " + "c" * 40 + ")",
+                    },
+                    {
+                        "type": "resource",
+                        "resource": {"uri": "repo://file", "mimeType": "text/plain", "text": body},
+                    },
                 ]
             },
         }
     )
     resource = next(
-        item["resource"] for item in result["hookSpecificOutput"]["updatedToolOutput"]
+        item["resource"]
+        for item in result["hookSpecificOutput"]["updatedToolOutput"]
         if item.get("type") == "resource"
     )
     assert resource["text"] == "2| two\n3| three"

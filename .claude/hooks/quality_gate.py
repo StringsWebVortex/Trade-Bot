@@ -1,4 +1,5 @@
 """Run the scaffold and registry contracts after relevant edits."""
+
 from __future__ import annotations
 
 import json
@@ -48,7 +49,9 @@ def _commit_sha_from_response(response: object) -> str | None:
             pending.extend(
                 item.get("text")
                 for item in current
-                if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
+                if isinstance(item, dict)
+                and item.get("type") == "text"
+                and isinstance(item.get("text"), str)
             )
             continue
         if not isinstance(current, dict):
@@ -97,16 +100,20 @@ def main() -> int:
         path = _safe_label(tool_input.get("path", "<unknown>"))
         branch = _safe_label(tool_input.get("branch", "<unknown>"))
         commit_sha = _commit_sha_from_response(payload.get("tool_response")) or "<not returned>"
-        print(json.dumps({
-            "hookSpecificOutput": {
-                "hookEventName": "PostToolUse",
-                "additionalContext": (
-                    f"Remote GitHub write recorded: {path} on {branch}; commit {commit_sha}. "
-                    "The local checkout was not changed. GitHub Actions must validate the committed "
-                    "branch before completion. Use ./scripts/prfail --pr <PR_NUMBER> for the bounded CI report."
-                ),
-            }
-        }))
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PostToolUse",
+                        "additionalContext": (
+                            f"Remote GitHub write recorded: {path} on {branch}; commit {commit_sha}. "
+                            "The local checkout was not changed. GitHub Actions must validate the committed "
+                            "branch before completion. Use ./scripts/prfail --pr <PR_NUMBER> for the bounded CI report."
+                        ),
+                    }
+                }
+            )
+        )
         return 0
 
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ROOT).resolve()
@@ -129,12 +136,14 @@ def main() -> int:
         or relative.startswith("config/quality_registry.d/")
         or relative.startswith(".claude/skills/quality-engineering/")
     ):
-        checks.append([
-            sys.executable,
-            ".claude/skills/quality-engineering/scripts/qe_evidence.py",
-            "--root",
-            str(root),
-        ])
+        checks.append(
+            [
+                sys.executable,
+                ".claude/skills/quality-engineering/scripts/qe_evidence.py",
+                "--root",
+                str(root),
+            ]
+        )
 
     for command in checks:
         code, output = _run(command, root)
