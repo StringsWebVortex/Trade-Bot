@@ -44,7 +44,7 @@ const SPECS = [
 const COL_STEP = 50.5;
 const ROW_STEP = 32;
 
-const TRANSLATE = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/;
+const TRANSLATE = /translate(?:3d)?\((-?[\d.]+)px,\s*(-?[\d.]+)px(?:,\s*-?[\d.]+(?:px)?)?\)/;
 const parentDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent');
 const rectDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
 
@@ -56,9 +56,10 @@ beforeAll(() => {
   Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
     configurable: true,
     value() {
-      const match = TRANSLATE.exec(this.style?.transform ?? '');
-      const left = match ? Number(match[1]) : 0;
-      const top = match ? Number(match[2]) : 0;
+      const [left, top] = position(this) ?? [
+        Number.parseFloat(this.style?.left ?? '') || 0,
+        Number.parseFloat(this.style?.top ?? '') || 0,
+      ];
       const width = parseFloat(this.style?.width) || 0;
       const height = parseFloat(this.style?.height) || 0;
       return { left, top, x: left, y: top, width, height, right: left + width, bottom: top + height };
@@ -113,12 +114,22 @@ function Harness({ storage }) {
   );
 }
 
-const item = (container, id) => container.querySelector(`[data-ws-id="${id}"]`);
+const item = (container, id) => container.querySelector(`[data-ws-id="${id}"]`)?.closest('.react-grid-item');
 const handleOf = (container, id) => item(container, id).querySelector('.panel-title');
 
 function position(element) {
-  const match = TRANSLATE.exec(element.style.transform);
-  return match ? [Number(match[1]), Number(match[2])] : null;
+  if (!element) return null;
+  const x = Number(element.dataset.wsX);
+  const y = Number(element.dataset.wsY);
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    return [Math.round(x * COL_STEP), Math.round(y * ROW_STEP)];
+  }
+  const style = element.style;
+  const match = TRANSLATE.exec(style.transform || style.WebkitTransform || '');
+  if (match) return [Number(match[1]), Number(match[2])];
+  const left = Number.parseFloat(style.left || '');
+  const top = Number.parseFloat(style.top || '');
+  return Number.isFinite(left) && Number.isFinite(top) ? [left, top] : null;
 }
 
 // Press, travel in whole-pixel steps (the way pointer events arrive), release.
@@ -148,7 +159,7 @@ describe('Workspace pointer placement (real react-grid-layout)', () => {
   it('dragging a panel by its header moves it, commits the drop and saves it', () => {
     const storage = memoryStorage();
     const { container } = render(<Harness storage={storage} />);
-    expect(position(item(container, 'a'))).toEqual([0, 0]);
+    expect(position(item(container, 'a')), item(container, 'a')?.outerHTML).toEqual([0, 0]);
 
     drag(handleOf(container, 'a'), [40, 10], [12 * COL_STEP, 0]);
 

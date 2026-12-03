@@ -16,15 +16,18 @@ test: without it the skill is advice, and advice is what gets skipped.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from required_import import require
+
+from tests.required_import import require
 
 jsonschema = require("jsonschema")
 from jsonschema import Draft7Validator  # noqa: E402
@@ -35,6 +38,8 @@ CONFIG = SKILL / "qe.config.json"
 CONFIG_SCHEMA = SKILL / "schemas" / "qe_config.schema.json"
 PLAN_SCHEMA = SKILL / "schemas" / "change_plan.schema.json"
 GATE = SKILL / "scripts" / "qe_gate.py"
+sys.path.insert(0, str(GATE.parent))
+qe_gate = importlib.import_module("qe_gate")
 SCAFFOLD = SKILL / "scripts" / "qe_new_requirement.py"
 HOOK = REPO / ".claude" / "hooks" / "quality_gate.py"
 SETTINGS = REPO / ".claude" / "settings.json"
@@ -209,6 +214,15 @@ class TestTheGateRunnerWorks:
         path.write_text(json.dumps(plan))
         assert self._run("--plan", str(path)).returncode == 1
 
+    def test_a_plan_with_an_undeclared_test_type_is_refused(self, tmp_path):
+        plan = TestStrictChangePlanContract._valid_plan()
+        plan["verification"][0]["test_type"] = "governance"
+        path = tmp_path / "plan.json"
+        path.write_text(json.dumps(plan))
+        result = self._run("--plan", str(path))
+        assert result.returncode == 1
+        assert "undeclared test_type" in (result.stdout + result.stderr)
+
     def test_a_plan_with_no_test_is_refused(self, tmp_path):
         plan = {
             "summary": "Add a thing that nothing decides",
@@ -220,6 +234,56 @@ class TestTheGateRunnerWorks:
         path = tmp_path / "plan.json"
         path.write_text(json.dumps(plan))
         assert self._run("--plan", str(path)).returncode == 1
+
+
+class TestGateConfigurationAndPlanCoverage:
+    def test_invalid_gate_config_fails_closed_with_json(self, monkeypatch, tmp_path, capsys):
+        bad_config = tmp_path / "qe.config.json"
+        bad_config.write_text("{not json", encoding="utf-8")
+        monkeypatch.setattr(qe_gate, "_CONFIG_PATH", bad_config)
+        assert qe_gate.main(["--json"]) == 2
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["results"][0]["id"] == "qe-config"
+        assert payload["results"][0]["passed"] is False
+
+    def test_material_pr_requires_a_changed_valid_plan(self, monkeypatch, tmp_path):
+        plan_dir = tmp_path / "docs/quality/change-plans"
+        plan_dir.mkdir(parents=True)
+        plan = TestStrictChangePlanContract._valid_plan()
+        plan_path = plan_dir / "change.json"
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        monkeypatch.setattr(qe_gate, "_REPO", tmp_path)
+        monkeypatch.setenv("GITHUB_BASE_REF", "main")
+        monkeypatch.setattr(
+            qe_gate.subprocess,
+            "run",
+            lambda *args, **kwargs: SimpleNamespace(
+                returncode=0, stdout="src/trading.py\n", stderr=""
+            ),
+        )
+        result = qe_gate.gate_change_plans({})
+        assert result.passed is False
+        assert any("without a change plan" in item for item in result.findings)
+
+    def test_material_pr_passes_when_its_plan_is_in_the_diff(self, monkeypatch, tmp_path):
+        plan_dir = tmp_path / "docs/quality/change-plans"
+        plan_dir.mkdir(parents=True)
+        plan_path = plan_dir / "change.json"
+        plan_path.write_text(
+            json.dumps(TestStrictChangePlanContract._valid_plan()), encoding="utf-8"
+        )
+        monkeypatch.setattr(qe_gate, "_REPO", tmp_path)
+        monkeypatch.setenv("GITHUB_BASE_REF", "main")
+        monkeypatch.setattr(
+            qe_gate.subprocess,
+            "run",
+            lambda *args, **kwargs: SimpleNamespace(
+                returncode=0,
+                stdout="src/trading.py\ndocs/quality/change-plans/change.json\n",
+                stderr="",
+            ),
+        )
+        assert qe_gate.gate_change_plans({}).passed
 
 
 class TestTheScaffolderRefusesIncoherentEntries:
@@ -315,8 +379,7 @@ class TestTheSkillAppliesWithoutBeingInvoked:
             if any("quality_gate.py" in h["command"] for h in group.get("hooks", []))
         ]
         assert matchers, "no matcher for the quality hook"
-        for tool in ("Write", "Edit"):
-            assert any(tool in m for m in matchers), f"{tool} is not matched"
+        assert matchers == ["mcp__github__create_or_update_file"]
 
     def test_the_hook_does_not_run_local_quality_gates(self):
         source = HOOK.read_text(encoding="utf-8")
@@ -352,9 +415,106 @@ class TestTheSkillAppliesWithoutBeingInvoked:
         assert result.returncode == 0
         assert "degraded" in result.stderr
 
+    def test_remote_github_write_emits_ci_verification_context(self):
+        result = subprocess.run(
+            [sys.executable, str(HOOK)],
+            input=json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": "feature/scaffold"},
+                    "tool_response": {"commit": {"sha": "a" * 40}},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
+        )
+        assert result.returncode == 0
+        payload = json.loads(result.stdout)
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        assert "CI, Security, CodeQL" in context
+        assert "a" * 40 in context
+
     def test_the_contract_is_in_the_always_loaded_instructions(self):
         # CLAUDE.md is read every session without anybody asking for it, which
         # is what makes the pointer to this skill reliable.
         text = (REPO / "CLAUDE.md").read_text(encoding="utf-8")
         assert "quality-engineering" in text
         assert "qe_gate.py" in text
+
+
+class TestStrictChangePlanContract:
+    def _run_plan(self, tmp_path: Path, plan: dict[str, Any]) -> subprocess.CompletedProcess:
+        path = tmp_path / "plan.json"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(GATE), "--plan", str(path)],
+            capture_output=True,
+            text=True,
+            cwd=REPO,
+            timeout=60,
+            check=False,
+        )
+
+    @staticmethod
+    def _valid_plan() -> dict[str, Any]:
+        return {
+            "summary": "Add a bounded loss guard for each individual symbol.",
+            "change_class": "production_behaviour",
+            "requirements": [{"id": "RISK-099", "new": True, "status_after": "verified"}],
+            "verification": [
+                {
+                    "test": "tests/trading/invariants/test_per_symbol_loss.py",
+                    "test_type": "risk",
+                    "decides": "A position breaching the per-symbol loss ceiling is refused.",
+                    "new": True,
+                }
+            ],
+            "failure_mode": "One symbol can consume the portfolio loss budget.",
+            "blast_radius": "funds",
+            "rollback": "Revert the change; no persistent state migration is introduced.",
+        }
+
+    def test_plan_rejects_unknown_fields(self, tmp_path):
+        plan = self._valid_plan()
+        plan["shell_command"] = "touch /tmp/should-not-run"
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "additional properties" in (result.stdout + result.stderr).lower()
+
+    def test_plan_requires_a_concrete_failure_mode(self, tmp_path):
+        plan = self._valid_plan()
+        del plan["failure_mode"]
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "failure_mode" in (result.stdout + result.stderr)
+
+    def test_plan_rejects_unqualified_or_non_test_paths(self, tmp_path):
+        plan = self._valid_plan()
+        plan["verification"][0]["test"] = "../../etc/passwd"
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "test" in (result.stdout + result.stderr)
+
+    def test_plan_rejects_unknown_change_class(self, tmp_path):
+        plan = self._valid_plan()
+        plan["change_class"] = "ship_it"
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "change_class" in (result.stdout + result.stderr)
+
+    def test_plan_rejects_verification_without_decision_statement(self, tmp_path):
+        plan = self._valid_plan()
+        del plan["verification"][0]["decides"]
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "decides" in (result.stdout + result.stderr)
+
+    def test_plan_rejects_traversal_inside_test_root(self, tmp_path):
+        plan = self._valid_plan()
+        plan["verification"][0]["test"] = "tests/../../etc/passwd.py"
+        result = self._run_plan(tmp_path, plan)
+        assert result.returncode == 1
+        assert "test" in (result.stdout + result.stderr)

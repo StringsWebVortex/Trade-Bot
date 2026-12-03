@@ -1,6 +1,6 @@
 {
   "_registry": "GOV-011, GOV-012 (config/quality_registry.json).",
-  "$schema": "https://trade-bot.local/schemas/command-policy/1.0.0.json",
+  "$schema": "./command_policy.schema.json",
   "policy_version": "1.3.0",
   "enforcement": "block",
   "_enforcement_values": [
@@ -18,22 +18,23 @@
     "enabled": true,
     "_note": "Refuse commands that would print a credential store straight into the transcript, which is how a secret ends up in an LLM context and in the session log.",
     "patterns": [
-      "\\bcat\\b[^|]*\\.(env|pem|key|p12|pfx|keystore)\\b",
+      "\\bcat\\b[^|]*\\.(env(?!\\.(example|sample|template))|pem|key|p12|pfx|keystore)\\b",
       "\\b(head|tail|sed|awk|grep|egrep|rg|less|more|bat|strings|xxd|od|cut|sort|nl|tac|base64)\\b[^|;&]*\\.(env(?!\\.(example|sample|template))|pem|key|p12|pfx|keystore)\\b",
       "\\b(head|tail|sed|awk|grep|egrep|rg|less|more|bat|strings|xxd|od|cut|sort|nl|tac|base64)\\b[^|;&]*(id_rsa|id_ed25519|\\.netrc|\\.pgpass)\\b",
       "\\bpython(?:3)?(?:\\.\\d+)?\\b[\\s\\S]*\\bopen\\([^)]*\\.(env(?!\\.(example|sample|template))|pem|key|p12|pfx|keystore)\\b",
       "\\bcat\\b[^|]*(id_rsa|id_ed25519|credentials|\\.netrc|\\.pgpass)\\b",
-      "\\becho\\b[^|]*\\$(MONGODB_URI|GITHUB_TOKEN|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY)\\b",
-      "\\b(env|printenv)\\b\\s*$",
+      "\\b(echo|printf)\\b[^|;&]*\\$\\{?(?:MONGODB_URI|DATABASE_URL|REDIS_URL|GITHUB_TOKEN|GH_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY|AWS_ACCESS_KEY_ID|AWS_SESSION_TOKEN|SLACK_TOKEN|STRIPE_SECRET_KEY|JWT_SECRET|[A-Za-z_][A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|CREDENTIALS?)[A-Za-z0-9_]*)(?:\\}|\\b)",
+      "\\benv\\b(?:\\s+-[A-Za-z0-9]+)*\\s*(?:\\||$)",
       "\\bgit\\s+config\\b[^|]*(credential|url\\..*insteadOf)",
       "\\baws\\s+configure\\s+get\\b",
-      "\\bgh\\s+auth\\s+token\\b"
+      "\\bgh\\s+auth\\s+token\\b",
+      "\\bprintenv\\b[^|;&]*(?:\\||$)"
     ]
   },
   "ci_log_access": {
     "enabled": true,
     "_note": "The .github/workflows/ci-diagnostics.yml collector publishes the finalized filtered report. Use only ./scripts/prfail --pr <PR_NUMBER>; direct Actions data, annotations, logs, artifacts, check results, local check execution, and legacy PR-comment reads remain blocked.",
-    "message": "THAPPAR \u2014 CI DIAGNOSTIC ACCESS BLOCKED. Use only: ./scripts/prfail --pr <PR_NUMBER>. Direct or alternative diagnostic retrieval is prohibited.",
+    "message": "THAPPAR — CI DIAGNOSTIC ACCESS BLOCKED. Use only: ./scripts/prfail --pr <PR_NUMBER>. Direct or alternative diagnostic retrieval is prohibited.",
     "_hard_deny_note": "Raw check/log reads are denied before the allowlist. Only the exact ./scripts/prfail --pr <positive-decimal> command is exempt; local check wrappers and shell wrappers are not implemented.",
     "hard_deny_patterns": [
       "\\bgh\\s+(pr|run|repo)\\b[^|]*--json\\b[^|]*\\b(statusCheckRollup|checkRuns|checkSuites|jobs|workflowRuns)\\b",
@@ -99,7 +100,7 @@
     ]
   },
   "local_checks": {
-    "enabled": true,
+    "enabled": false,
     "wrapper": "scripts/local_checks.py",
     "prepare_command": "DISABLED: superseded by ./scripts/prfail --pr <PR_NUMBER>",
     "run_command": "DISABLED: GitHub Actions is the sole test/build/check execution path.",
@@ -159,7 +160,8 @@
     "contract": ".claude/hooks/_gh_contract.py",
     "_note": "The GitHub tool contract is code-owned. This section is documentary; it cannot widen a route.",
     "ci_notice_route": "./scripts/prfail --pr <PR_NUMBER> (finalized filtered Check Run report)",
-    "pr_comment_reads": "deny (pull_request_read method=get_comments is refused)"
+    "pr_comment_reads": "deny (pull_request_read method=get_comments is refused)",
+    "repository": "StringsWebVortex/Trade-Bot"
   },
   "_removed_sections_note": "SCR-006: bounded_output, observation_boundary and ci_observability had no consumer; the hooks read config/observation_boundary.json (80-line limits). CI live-watch bans live in ci_log_access and common/command_schema.py."
 }

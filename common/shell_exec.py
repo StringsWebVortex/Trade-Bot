@@ -33,6 +33,7 @@ import signal
 import subprocess
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from common.command_schema import (
@@ -42,11 +43,12 @@ from common.command_schema import (
     build_env,
     classify,
     is_ci_log_access,
-    is_exact_patch_apply_command,
     is_local_check_execution,
     rank,
     redact,
 )
+
+COMMAND_POLICY_PATH = Path(__file__).resolve().parents[1] / "config" / "command_policy.json"
 
 # ---------------------------------------------------------------------------
 # Validation — jsonschema preferred, lightweight fallback if absent
@@ -118,6 +120,56 @@ def _refused(command: str, classification: str, reason: str) -> dict[str, Any]:
         "started_at": datetime.now(UTC).isoformat(),
         "error": f"refused: {reason}",
     }
+
+
+def _destructive_policy_violation(command: str) -> str:
+    """Require the configured human-authorization marker for destructive work."""
+    try:
+        policy = json.loads(COMMAND_POLICY_PATH.read_text(encoding="utf-8"))
+        section = policy.get("destructive") if isinstance(policy, dict) else None
+        if not isinstance(section, dict) or not isinstance(section.get("enabled"), bool):
+            raise ValueError("destructive policy must declare a boolean enabled flag")
+        if not section["enabled"]:
+            return "destructive command execution is disabled by repository policy"
+        marker = section.get("allow_marker")
+        if not isinstance(marker, str) or not re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]+", marker
+        ):
+            raise ValueError("destructive policy must declare a valid shell assignment marker")
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        return f"destructive policy unavailable or invalid; command refused ({type(exc).__name__})"
+    if not re.match(re.escape(marker) + r"\s+", command):
+        return f"destructive command requires the explicit authorization marker {marker!r}"
+    return ""
+
+
+def _secret_echo_violation(command: str) -> str:
+    """Apply the repository-owned secret-echo policy before any command runs."""
+    try:
+        policy = json.loads(COMMAND_POLICY_PATH.read_text(encoding="utf-8"))
+        section = policy.get("secret_echo") if isinstance(policy, dict) else None
+        if not isinstance(section, dict) or not isinstance(section.get("enabled"), bool):
+            raise ValueError("secret_echo policy must declare a boolean enabled flag")
+        if not section["enabled"]:
+            return ""
+        patterns = section.get("patterns")
+        if (
+            not isinstance(patterns, list)
+            or not patterns
+            or any(not isinstance(pattern, str) or not pattern for pattern in patterns)
+        ):
+            raise ValueError("secret_echo policy must contain non-empty regex patterns")
+        compiled = [re.compile(pattern, re.IGNORECASE) for pattern in patterns]
+    except re.error as exc:
+        return f"secret-echo policy unavailable or invalid; invalid regex (re.error: {exc}); command refused"
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        return f"secret-echo policy unavailable or invalid; command refused ({type(exc).__name__})"
+    if any(pattern.search(command) for pattern in compiled):
+        return (
+            "command may print a credential store or secret-bearing value; "
+            "secret-echo policy refused execution"
+        )
+    return ""
 
 
 def _capture(
@@ -335,23 +387,25 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
 
     cmd: str = declaration["command"]
     policy: dict = declaration["output_policy"]
-    exact_patch_apply = is_exact_patch_apply_command(cmd)
-
     # ---- effect-class contract (schema 1.1.0) --------------------------
     # A declaration that under-states its effect is a hard error, not a
     # warning: the whole point of declaring is that the declaration, not the
     # shell string, is what a reviewer and the PreToolUse hook read.
     declared: str = declaration.get("classification", "read_only")
-    detected: str = "mutating" if exact_patch_apply else classify(cmd)
+    detected: str = classify(cmd)
+
+    secret_echo_problem = _secret_echo_violation(cmd)
+    if secret_echo_problem:
+        return _refused(cmd, declared, secret_echo_problem)
 
     # ---- CI observability contract -------------------------------------
     # Ahead of every output control, because this is not an output-size
     # question. No line bound, filter or redaction makes reading a CI log
     # allowed: the finalized filtered Check Run report is the only permitted channel. Refused here as well as in the PreToolUse
     # hook so that routing a command through this module is not a way around that rule.
-    if not exact_patch_apply and is_ci_log_access(cmd):
+    if is_ci_log_access(cmd):
         return _refused(cmd, declared, CI_LOG_REFUSAL)
-    if not exact_patch_apply and is_local_check_execution(cmd):
+    if is_local_check_execution(cmd):
         return _refused(cmd, declared, LOCAL_CHECK_REFUSAL)
     if rank(detected) > rank(declared):
         return _refused(
@@ -368,6 +422,10 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
             "destructive command requires confirm_destructive=True and "
             "explicit user authorization.",
         )
+    if detected == "destructive" or declared == "destructive":
+        destructive_problem = _destructive_policy_violation(cmd)
+        if destructive_problem:
+            return _refused(cmd, declared, destructive_problem)
 
     cwd: str | None = declaration.get("cwd")
     if cwd is not None and not os.path.isdir(cwd):

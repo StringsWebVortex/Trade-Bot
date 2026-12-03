@@ -4,10 +4,8 @@ exact ./scripts/prfail --pr <PR_NUMBER> invocation, which reads the finalized
 filtered Check Run report and never downloads logs or falls back to the
 historical PR-comment notice.
 
-The command-policy classifier and JSON fallback must agree. The active
-pre-execution hook is a separate runtime layer; this checkout has pre-existing
-deletions of that hook and its settings, so these tests do not claim host-wide
-enforcement.
+The command-policy classifier, shell runtime, and active PreToolUse hook must agree.
+The local patch applier remains a human-only utility and is never an agent execution route.
 
 Decides:
   - GOV-019 — direct CI run data remains inaccessible; the filtered report is the sole CLI route
@@ -30,7 +28,7 @@ from common.command_schema import (
     CI_LOG_PATTERNS,
     CI_LOG_REFUSAL,
     is_ci_log_access,
-    is_exact_patch_apply_command,
+    is_local_check_execution,
 )
 from common.shell_exec import run
 
@@ -173,24 +171,12 @@ class TestTheCanonicalReportCommandStaysOpen:
     def test_it_is_not_treated_as_ci_access(self, command: str) -> None:
         assert not is_ci_log_access(command)
 
-    def test_only_the_quoted_report_bound_patch_heredoc_is_exempt(self) -> None:
-        command = "\n".join(
-            [
-                "python3 scripts/apply_ci_patch.py --pr 458 --head-sha "
-                + "a" * 40
-                + " --patch-stdin <<'TB_CI_PATCH'",
-                "diff --git a/src/example.py b/src/example.py",
-                "--- a/src/example.py",
-                "+++ b/src/example.py",
-                "@@ -1,1 +1,1 @@",
-                "-before = 1",
-                "+after = 1",
-                "TB_CI_PATCH",
-            ]
+    def test_local_patch_applier_is_not_an_agent_or_shell_runtime_route(self) -> None:
+        command = (
+            "python3 scripts/apply_ci_patch.py --pr 458 --head-sha " + "a" * 40 + " --patch-stdin"
         )
-        assert is_exact_patch_apply_command(command)
+        assert is_local_check_execution(command)
         assert not is_ci_log_access(command)
-        assert not is_exact_patch_apply_command("cd /tmp && " + command)
 
     def test_the_refusal_names_the_remaining_route(self) -> None:
         """

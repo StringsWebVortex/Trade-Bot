@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trade-bot.local/schemas/command-policy/1.0.0.json",
+  "title": "Trade-Bot command execution policy",
+  "type": "object",
+  "required": [
+    "policy_version",
+    "enforcement",
+    "destructive",
+    "secret_echo",
+    "ci_log_access",
+    "local_checks",
+    "github_route",
+    "duplicate_delivery"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "enforcement": {
+      "enum": [
+        "block",
+        "warn"
+      ]
+    },
+    "destructive": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "const": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "secret_echo": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "patterns"
+      ],
+      "properties": {
+        "enabled": {
+          "const": true
+        },
+        "patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ci_log_access": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "allowed_patterns",
+        "denied_tool_patterns",
+        "denied_command_patterns"
+      ],
+      "properties": {
+        "enabled": {
+          "const": true
+        },
+        "allowed_patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "denied_tool_patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "denied_command_patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "local_checks": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "github_only",
+        "blocked_patterns"
+      ],
+      "properties": {
+        "enabled": {
+          "const": false
+        },
+        "github_only": {
+          "const": true
+        },
+        "blocked_patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "github_route": {
+      "type": "object",
+      "required": [
+        "contract",
+        "repository"
+      ],
+      "properties": {
+        "contract": {
+          "const": ".claude/hooks/_gh_contract.py"
+        },
+        "repository": {
+          "const": "StringsWebVortex/Trade-Bot"
+        }
+      },
+      "additionalProperties": true
+    },
+    "duplicate_delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "threshold",
+        "denominator",
+        "filename_independent",
+        "enforcement",
+        "sources",
+        "persistent_index",
+        "stale_or_unavailable_index",
+        "limitations"
+      ],
+      "properties": {
+        "enabled": {
+          "const": false
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "denominator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "filename_independent": {
+          "const": true
+        },
+        "enforcement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "persistent_index": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stale_or_unavailable_index": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limitations": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

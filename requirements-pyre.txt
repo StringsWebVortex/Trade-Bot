@@ -1,0 +1,2 @@
+# Dependencies required by the agent-scaffold Pyre source set.
+jsonschema>=4.0,<5.0

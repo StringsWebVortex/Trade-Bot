@@ -95,9 +95,7 @@ same commit, determine the actual cause, and produce a unified diff based on
 the file's current contents. Line numbers are navigation hints, not a
 replacement for checking the surrounding source.
 
-For a local-only edit, feed the reviewed diff to
-`python3 scripts/apply_ci_patch.py --pr <PR_NUMBER> --head-sha <PR_HEAD_SHA> --patch-stdin`.
-The patch applier reads the same report prfail reads, in process, and requires a finished, non-empty report whose PR number and head SHA match the supplied arguments; a report that is not finished yet is refused. It also verifies that local HEAD exactly equals that SHA. It therefore refuses stale reports, empty reports, missing authentication, and mismatched checkouts. It accepts only edits to existing regular files inside the repository, rejects path traversal and non-text/add/delete/rename/mode changes, and refuses edits to protected control-plane files (hooks/settings, workflow definitions, command policy, diagnostic scripts, and their contract tests). It runs `git apply --check` before applying and leaves edits in the working tree. It does not stage, commit, push, switch branches, or run tests.
+The local patch applier remains a human-only utility for an explicitly reviewed local checkout. It is not exposed to Claude agents, the PreToolUse route, or the shared shell runtime; agent changes must use the repository-scoped GitHub MCP write contract.
 
 Example shape (replace the hunk with the agent's actual reviewed diff):
 

@@ -24,7 +24,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from required_import import require
 
 from src.quality.registry import (
     OVERLAY_DIR,
@@ -33,6 +32,7 @@ from src.quality.registry import (
     load_registry,
     read_registry_document,
 )
+from tests.required_import import require
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / ".claude" / "skills" / "quality-engineering" / "scripts"
@@ -92,13 +92,13 @@ def test_an_entry_file_is_appended_to_the_base(base: Path) -> None:
     _add(base, _entry("GOV-900"))
     ids = [e["id"] for e in read_registry_document(base)["entries"]]
     assert ids == ["GOV-900", "GOV-901"]  # file-name order, whatever was added first
-    assert "GOV-901" in load_registry(path=base, root=REPO)
+    assert "GOV-901" in load_registry(path=base, root=base.parent)
 
 
 def test_a_file_named_for_another_id_is_refused(base: Path) -> None:
     _add(base, _entry("GOV-900"), name="GOV-901.json")
     with pytest.raises(RegistryError, match="whose id is 'GOV-901'"):
-        load_registry(path=base, root=REPO)
+        load_registry(path=base, root=base.parent)
 
 
 def test_an_entry_file_that_is_not_json_is_refused(base: Path) -> None:
@@ -106,7 +106,7 @@ def test_an_entry_file_that_is_not_json_is_refused(base: Path) -> None:
     overlay.mkdir()
     (overlay / "GOV-900.json").write_text("{not json", encoding="utf-8")
     with pytest.raises(RegistryError, match="GOV-900.json is not valid JSON"):
-        load_registry(path=base, root=REPO)
+        load_registry(path=base, root=base.parent)
 
 
 def test_an_entry_file_cannot_redefine_a_base_entry(base: Path) -> None:
@@ -115,7 +115,7 @@ def test_an_entry_file_cannot_redefine_a_base_entry(base: Path) -> None:
     base.write_text(json.dumps(document), encoding="utf-8")
     _add(base, _entry("GOV-900"))
     with pytest.raises(RegistryError, match="duplicate entry ids: GOV-900"):
-        load_registry(path=base, root=REPO)
+        load_registry(path=base, root=base.parent)
 
 
 def test_two_branches_adding_entries_change_disjoint_paths(
@@ -126,6 +126,7 @@ def test_two_branches_adding_entries_change_disjoint_paths(
     # so git has nothing to merge line by line and either order is clean.
     monkeypatch.setattr(scaffold, "REGISTRY_PATH", base)
     monkeypatch.setattr(scaffold, "OVERLAY_DIR", base.with_suffix(".d"))
+    monkeypatch.setattr(scaffold, "_REPO", base.parent)
     before = base.read_bytes()
     for entry_id in ("GOV-900", "GOV-901"):
         code = scaffold.main(
@@ -156,5 +157,23 @@ def test_two_branches_adding_entries_change_disjoint_paths(
     assert base.read_bytes() == before
     written = sorted(p.name for p in base.with_suffix(".d").iterdir())
     assert written == ["GOV-900.json", "GOV-901.json"]
-    loaded = load_registry(path=base, root=REPO)
+    loaded = load_registry(path=base, root=base.parent)
     assert "GOV-900" in loaded and "GOV-901" in loaded
+
+
+def test_overlay_directory_symlink_is_refused(base: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    base.with_suffix(".d").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(RegistryError, match="must not be a symlink"):
+        load_registry(path=base, root=base.parent)
+
+
+def test_overlay_file_symlink_is_refused(base: Path, tmp_path: Path) -> None:
+    overlay = base.with_suffix(".d")
+    overlay.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text(json.dumps(_entry("GOV-900")), encoding="utf-8")
+    (overlay / "GOV-900.json").symlink_to(outside)
+    with pytest.raises(RegistryError, match="must not be a symlink"):
+        load_registry(path=base, root=base.parent)

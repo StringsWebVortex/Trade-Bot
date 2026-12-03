@@ -46,10 +46,13 @@ frontend/release/
 # repository root so source modules under src/models/ remain versionable.
 /models/
 
-# Claude runtime state (never source)
+# Claude runtime state and local knowledge cache (never source)
 .claude/.hook-state/
+.kb/
 # Rendered on demand from the quality registry, never committed (GOV-071): a
 # committed copy made every two registry-touching pull requests conflict.
 /docs/quality/REQUIREMENTS_TRACEABILITY.md
 .mutmut-cache
 .test_durations
+audit/*
+!audit/codebase_index.md

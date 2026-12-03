@@ -41,6 +41,7 @@ from src.quality.registry import (
     Verification,
     default_registry,
     load_registry,
+    read_registry_document,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -444,7 +445,9 @@ class TestFilesystemHonesty:
 
     def test_dataclass_shape_error_is_rethrown_after_schema_check(self, tmp_path, monkeypatch):
         path = write_registry(tmp_path, [{}])
-        monkeypatch.setattr(registry_module, "_validate_against_schema", lambda raw: None)
+        monkeypatch.setattr(
+            registry_module, "_validate_against_schema", lambda raw, schema_path=None: None
+        )
         with pytest.raises(KeyError, match="id"):
             load_registry(path=path, root=tmp_path)
 
@@ -826,3 +829,81 @@ class TestTheRealRegistry:
         # word left behind by a rename. Both are worth failing on.
         unused = [s for s in registry.subsystems if not registry.by_subsystem(s)]
         assert not unused
+
+
+class TestRegistryOverlayFailures:
+    def _base(self, tmp_path, entries=None):
+        target = tmp_path / "quality_registry.json"
+        target.write_text(
+            json.dumps({"entries": [] if entries is None else entries}), encoding="utf-8"
+        )
+        return target, target.with_suffix(".d")
+
+    def test_overlay_requires_a_base_entries_array(self, tmp_path):
+        target = tmp_path / "quality_registry.json"
+        target.write_text('{"entries": null}', encoding="utf-8")
+        target.with_suffix(".d").mkdir()
+        with pytest.raises(RegistryError, match="entries array"):
+            read_registry_document(target)
+
+    def test_overlay_directory_cannot_be_a_symlink(self, tmp_path):
+        target, overlay = self._base(tmp_path)
+        real = tmp_path / "real-overlay"
+        real.mkdir()
+        overlay.symlink_to(real, target_is_directory=True)
+        with pytest.raises(RegistryError, match="must not be a symlink"):
+            read_registry_document(target)
+
+    def test_overlay_path_must_be_a_directory(self, tmp_path):
+        target, overlay = self._base(tmp_path)
+        overlay.write_text("not a directory", encoding="utf-8")
+        with pytest.raises(RegistryError, match="not a directory"):
+            read_registry_document(target)
+
+    def test_overlay_resolution_errors_are_reported(self, tmp_path, monkeypatch):
+        target, overlay = self._base(tmp_path)
+        overlay.mkdir()
+        original_resolve = Path.resolve
+
+        def fail_overlay(self, *args, **kwargs):
+            if self == overlay:
+                raise OSError("permission denied")
+            return original_resolve(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "resolve", fail_overlay)
+        with pytest.raises(RegistryError, match="cannot resolve registry overlay"):
+            read_registry_document(target)
+
+    def test_overlay_entry_cannot_escape_its_directory(self, tmp_path, monkeypatch):
+        target, overlay = self._base(tmp_path)
+        overlay.mkdir()
+        entry_file = overlay / "REG-9999.json"
+        entry_file.write_text('{"id": "REG-9999"}', encoding="utf-8")
+        outside = tmp_path / "outside.json"
+        outside.write_text('{"id": "REG-9999"}', encoding="utf-8")
+        original_resolve = Path.resolve
+
+        def escape_entry(self, *args, **kwargs):
+            if self == entry_file:
+                return outside
+            return original_resolve(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "resolve", escape_entry)
+        with pytest.raises(RegistryError, match="escapes the registry overlay"):
+            read_registry_document(target)
+
+    def test_unreadable_overlay_entries_are_reported(self, tmp_path, monkeypatch):
+        target, overlay = self._base(tmp_path)
+        overlay.mkdir()
+        entry_file = overlay / "REG-9999.json"
+        entry_file.write_text('{"id": "REG-9999"}', encoding="utf-8")
+        original_read_text = Path.read_text
+
+        def fail_entry(self, *args, **kwargs):
+            if self == entry_file:
+                raise OSError("permission denied")
+            return original_read_text(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", fail_entry)
+        with pytest.raises(RegistryError, match="cannot be read"):
+            read_registry_document(target)

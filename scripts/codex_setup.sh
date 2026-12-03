@@ -9,5 +9,5 @@ set -euo pipefail
 
 python3 -m pip install --upgrade pip uv
 # Keep both installs in step with the python-tests job in .github/workflows/ci.yml.
-uv pip install --system --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0"
+uv pip install --system -r requirements-torch.txt
 uv pip install --system -r requirements.txt -r requirements-dev.txt

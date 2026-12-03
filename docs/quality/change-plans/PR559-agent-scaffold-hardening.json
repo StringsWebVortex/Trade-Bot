@@ -1,0 +1,131 @@
+{
+  "summary": "Complete the PR #559 Claude agent scaffold with repository-scoped GitHub enforcement, bounded and redacted observations, executable command security policy, durable quality evidence, and verified CI diagnostics.",
+  "change_class": "tooling",
+  "requirements": [
+    {
+      "id": "GOV-057",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-060",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-061",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-063",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-064",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-068",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-069",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-071",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "SECR-001",
+      "new": false,
+      "status_after": "verified"
+    }
+  ],
+  "verification": [
+    {
+      "test": "tests/test_pre_tool_use_hook.py",
+      "test_type": "unit",
+      "decides": "Out-of-scope tools, protected policy paths, and main-branch writes are denied while new registry overlays remain writable on feature branches."
+    },
+    {
+      "test": "tests/test_github_route_contract.py",
+      "test_type": "contract",
+      "decides": "Only verified GitHub MCP routes, repository scope, fetched SHA updates, and bounded CI reports are accepted."
+    },
+    {
+      "test": "tests/test_observation_boundary_contract.py",
+      "test_type": "unit",
+      "decides": "All tool observations are bounded, redacted, and denied when the observation contract cannot be enforced."
+    },
+    {
+      "test": "tests/agent_control/test_hooks.py",
+      "test_type": "integration",
+      "decides": "Task lifecycle, Git authorization, completion, and compaction hooks preserve validated task state."
+    },
+    {
+      "test": "tests/quality/test_qe_id_allocation.py",
+      "test_type": "regression",
+      "decides": "Requirement IDs remain unique across real Git refs and per-entry registry overlays."
+    },
+    {
+      "test": "tests/quality/test_qe_evidence.py",
+      "test_type": "regression",
+      "decides": "Base and overlay registry entries receive schema, path, dependency, and semantic evidence checks."
+    },
+    {
+      "test": "tests/claude/test_scaffold_validator.py",
+      "test_type": "contract",
+      "decides": "Agent frontmatter, tool allowlists, settings hooks, and policy schemas are validated together."
+    },
+    {
+      "test": "tests/test_arch_ignore_scoping.py",
+      "test_type": "regression",
+      "decides": "Architecture exclusions remain narrowly scoped and cannot hide unrelated source violations."
+    },
+    {
+      "test": "tests/test_crypto_architect_skill.py",
+      "test_type": "regression",
+      "decides": "The architecture validator and its CI gate remain discoverable after the skill migration."
+    },
+    {
+      "test": "tests/quality/test_registry_entry_files.py",
+      "test_type": "integration",
+      "decides": "Per-requirement overlay files merge deterministically and reject duplicates or malformed entries."
+    },
+    {
+      "test": "tests/quality/test_qe_skill.py",
+      "test_type": "contract",
+      "decides": "QE config, change-plan validation, registry evidence, and CI gate wiring are executable."
+    },
+    {
+      "test": "tests/test_agent_reliability_boundary.py",
+      "test_type": "unit",
+      "decides": "Agent task state and reliability boundaries reject unsafe state transitions and incomplete completion claims."
+    },
+    {
+      "test": "tests/test_command_schema_policy.py",
+      "test_type": "security",
+      "decides": "Secret-bearing command output and destructive execution require the configured runtime policy and redaction."
+    },
+    {
+      "test": "tests/test_phase4_ci_infra_fixes.py",
+      "test_type": "security",
+      "decides": "The declarative command policy patterns reject credential disclosure without blocking safe environment templates."
+    },
+    {
+      "test": "tests/test_ci_diagnostics.py",
+      "test_type": "contract",
+      "decides": "The canonical PR diagnostic route is pinned to the authorized repository and rejects foreign origins."
+    }
+  ],
+  "failure_mode": "An agent can escape repository scope, read unbounded tool output, mutate policy files, lose task state, or claim completion without verifiable evidence.",
+  "blast_radius": "bounded",
+  "rollback": "Revert this feature branch and its policy and test changes; no production data or database migration is introduced."
+}

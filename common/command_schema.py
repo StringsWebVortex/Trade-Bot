@@ -161,7 +161,7 @@ LOCAL_CHECK_PATTERNS: tuple[str, ...] = (
 )
 _LOCAL_CHECK_RE = [re.compile(pattern, re.IGNORECASE) for pattern in LOCAL_CHECK_PATTERNS]
 LOCAL_CHECK_REFUSAL = (
-    "Local tests, builds, lint, security scans, and quality gates are disabled. "
+    "Local checks (tests, builds, lint, security scans, and quality gates) are disabled. "
     "GitHub Actions is the sole execution path; legacy local_checks.py commands "
     "are retired and the only CI report route is ./scripts/prfail --pr <PR_NUMBER>."
 )
@@ -169,8 +169,6 @@ LOCAL_CHECK_REFUSAL = (
 
 def is_local_check_execution(command: str) -> bool:
     """Block local checks, retired routes, and every noncanonical patcher invocation."""
-    if is_exact_patch_apply_command(command):
-        return False
     if "scripts/apply_ci_patch.py" in command or "scripts/local_checks.py" in command:
         return True
     return any(pattern.search(command) for pattern in _LOCAL_CHECK_RE)
@@ -189,6 +187,10 @@ REDACTION_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"\b(xox[abprs]-[A-Za-z0-9\-]{10,})", "SLACK_TOKEN"),
     (r"\b(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})", "JWT"),
     (r"(mongodb(?:\+srv)?://[^:@/\s]+:)[^@/\s]+(@)", "MONGO_PASSWORD"),
+    (
+        r"((?i:postgres(?:ql)?|mysql|redis|amqps?)://[^:@/\s]+:)[^@/\s]+(@)",
+        "DATABASE_URL_PASSWORD",
+    ),
     (r"(https?://[^:@/\s]+:)[^@/\s]+(@)", "URL_PASSWORD"),
     (
         r"(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----)",
@@ -201,7 +203,7 @@ REDACTION_PATTERNS: tuple[tuple[str, str], ...] = (
         "PRIVATE_KEY_UNTERMINATED",
     ),
     (
-        r"((?i:\b[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|APIKEY|API_KEY|PRIVATE_KEY)[A-Za-z0-9_]*)\s*[=:]\s*)(\S*)(\s|$)",
+        r"((?i:\b[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|APIKEY|API_KEY|PRIVATE_KEY)[A-Za-z0-9_]*)\s*[=:]\s*)(?!\[REDACTED:)(\S*)(\s|$)",
         "ENV_SECRET",
     ),
     (r"\b(xprv[A-Za-z0-9]{50,})", "BIP32_XPRV"),
@@ -512,22 +514,6 @@ def classify(command: str) -> str:
     return "read_only"
 
 
-def is_exact_patch_apply_command(command: str) -> bool:
-    """Recognize the sole safe heredoc form for the report-bound patch applier."""
-    lines = command.strip().splitlines()
-    if len(lines) < 4 or lines[-1] != "TB_CI_PATCH" or lines.count("TB_CI_PATCH") != 1:
-        return False
-    if not re.fullmatch(
-        r"python3 scripts/apply_ci_patch\.py --pr [1-9][0-9]* --head-sha [0-9a-f]{40} --patch-stdin <<'TB_CI_PATCH'",
-        lines[0],
-    ):
-        return False
-    body = lines[1:-1]
-    return any(line.startswith("diff --git a/") for line in body) and any(
-        line.startswith("@@ ") for line in body
-    )
-
-
 _CI_LOG_RE = [re.compile(p, re.IGNORECASE) for p in CI_LOG_PATTERNS]
 _CI_HARD_DENY_RE = [re.compile(p, re.IGNORECASE) for p in CI_HARD_DENY_PATTERNS]
 _CI_COMMENT_RE = [re.compile(p, re.IGNORECASE) for p in CI_COMMENT_ALLOW_PATTERNS]
@@ -543,11 +529,9 @@ def is_ci_log_access(command: str) -> bool:
     """
     Refuse CI records and all legacy comment/log paths.
 
-    The exact report-only prfail command and strict report-bound patcher are
-    exempt; all other CI-log routes remain blocked.
+    Only the exact report-only prfail command is exempt; all other CI-log
+    routes remain blocked.
     """
-    if is_exact_patch_apply_command(command):
-        return False
     if any(rx.search(command) for rx in _CI_HARD_DENY_RE):
         return True
     if any(rx.fullmatch(command.strip()) for rx in _CI_COMMENT_RE):

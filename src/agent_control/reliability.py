@@ -217,11 +217,12 @@ def record_ci_verdict(
     with _locked() as path:
         data = _load(path)
         old = data["ci"].get(sha, {})
+        failed_check_names = [str(value) for value in failed_checks]
         record = {
             "sha": sha,
             "pr": int(pr),
             "status": status,
-            "failed_checks": [str(value) for value in failed_checks],
+            "failed_checks": failed_check_names,
             "notice": _clean(notice),
             "updated_at": _now(),
             "attempt": int(old.get("attempt", 0)) + 1,
@@ -234,9 +235,7 @@ def record_ci_verdict(
                     event["resolved_by_sha"] = sha
                     event["resolved_at"] = _now()
         else:
-            fp = fingerprint(
-                "ci", pr, ",".join(record["failed_checks"]), re.sub(r"\s+", " ", notice)
-            )
+            fp = fingerprint("ci", pr, ",".join(failed_check_names), re.sub(r"\s+", " ", notice))
             previous = [event for event in data["events"] if event.get("fingerprint") == fp]
             data["events"].append(
                 {

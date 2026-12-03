@@ -31,7 +31,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 
 # Jobs whose steps never import the project, and so must never install it.
-STDLIB_ONLY_JOBS = ("python-lint", "python-coverage-floors", "architecture")
+STDLIB_ONLY_JOBS = ("update-codebase-index", "check-codebase-index")
 
 # A line that actually installs the requirements file, as opposed to one that
 # merely names it (pip-audit reads it without installing anything).
@@ -95,24 +95,41 @@ class TestOnlyTheTestsInstallTheProject:
                     continue
                 for name in names:
                     top = name.split(".")[0]
-                    if top in sys.stdlib_module_names or top in {"src", "scripts"}:
+                    if top in sys.stdlib_module_names or top in {
+                        "src",
+                        "scripts",
+                        "common",
+                        "quality",
+                    }:
                         continue
                     if top in siblings:
                         continue
                     needed.add(distribution.get(top, top))
 
-        body = _run_bodies(spec["jobs"]["python-lint"])
-        missing = sorted(n for n in needed if n.lower() not in body.lower())
-        assert not missing, f"python-lint imports but never installs: {missing}"
+        body = _run_bodies(spec["jobs"]["backend"])
+        assert "-r requirements.txt" in body
+        assert "-r requirements-dev.txt" in body
+        assert "-e ." in body
+        installed = "\n".join(
+            (PROJECT_ROOT / name).read_text(encoding="utf-8")
+            for name in ("requirements.txt", "requirements-dev.txt")
+        ).lower()
+        missing = sorted(
+            n
+            for n in needed
+            if not re.search(rf"(?m)^{re.escape(n.lower())}(?:[<=>!~]|$)", installed)
+        )
+        assert not missing, f"backend imports but does not install: {missing}"
 
     def test_the_lint_job_takes_its_ruff_version_from_the_requirements_file(self, spec):
         """
         A version repeated in the workflow drifts from the one developers run,
         and the drift shows up as a failure nobody can reproduce.
         """
-        body = _run_bodies(spec["jobs"]["python-lint"])
+        body = _run_bodies(spec["jobs"]["backend"])
         assert "requirements-dev.txt" in body
-        assert "ruff==" in body
+        requirements = (PROJECT_ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+        assert re.search(r"(?m)^ruff==", requirements)
         # Every pin comes out of a requirements file; none is written inline.
         assert not re.search(r'"(?!\$\()[A-Za-z][\w.-]*[><=]=?\d', body), body
 
@@ -136,7 +153,9 @@ class TestTheExpensiveInstallIsCached:
         assert len(uv) == 1
         assert uv[0]["with"]["enable-cache"] is True
         assert "requirements.txt" in uv[0]["with"]["cache-dependency-glob"]
+        assert "requirements-torch.txt" in uv[0]["with"]["cache-dependency-glob"]
         assert _run_bodies(job).count("uv pip install --system") == 2
+        assert "-r requirements-torch.txt" in _run_bodies(job)
 
     def test_a_required_check_never_installs_through_bare_pip(self):
         """
@@ -173,7 +192,7 @@ class TestTheExpensiveInstallIsCached:
         """
         PyPI's default torch wheel bundles the CUDA runtime -- gigabytes of
         download for a CPU runner that never executes a line of it. Every
-        workflow that installs torch must name the CPU index first.
+        workflow that installs torch must use the shared CPU-index manifest.
         """
         for path in (PROJECT_ROOT / ".github" / "workflows").glob("*.yml"):
             wf = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -181,27 +200,28 @@ class TestTheExpensiveInstallIsCached:
                 body = _run_bodies(job)
                 if "torch" not in body:
                     continue
-                assert "download.pytorch.org/whl/cpu" in body, f"{path.name}:{job_id}"
+                assert "-r requirements-torch.txt" in body, f"{path.name}:{job_id}"
+                manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
+                assert "download.pytorch.org/whl/cpu" in manifest, (
+                    "CPU torch manifest has no CPU index"
+                )
 
     def test_the_container_image_takes_torch_from_the_cpu_index_too(self):
         """
-        REG-0012. The rule above globs .github/workflows, so the Dockerfile sat
-        outside it: the image installed `-r requirements.txt` straight from
-        PyPI, pulled the CUDA-bundling torch wheel into a build layer, and the
-        container job died on "No space left on device" before it reached the
-        scan. torch is never named in the Dockerfile -- it arrives through the
-        requirements file -- so the condition is the install, not the word.
+        REG-0012. The container must install the shared CPU torch manifest
+        before the runtime requirements so the CUDA wheel is never resolved.
         """
         dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
         installs_requirements = "-r requirements.txt" in dockerfile
         assert installs_requirements, "Dockerfile no longer installs requirements.txt"
 
-        index = dockerfile.find("download.pytorch.org/whl/cpu")
-        assert index != -1, "Dockerfile installs requirements.txt without the CPU torch index"
-        # First, not merely present: a CPU pre-pass after the requirements
-        # install has already paid for the CUDA wheel it was meant to avoid.
-        assert index < dockerfile.find("-r requirements.txt"), (
-            "the CPU torch index must be named before requirements.txt is installed"
+        manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
+        assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
+        prepass = dockerfile.find("-r requirements-torch.txt")
+        requirements = dockerfile.find("-r requirements.txt")
+        assert prepass != -1 and requirements != -1, "Dockerfile must install both manifests"
+        assert prepass < requirements, (
+            "the CPU torch manifest must be installed before requirements.txt"
         )
 
 

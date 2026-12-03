@@ -13,6 +13,7 @@ Decides:
   - REG-1269 — math_registry consumer rows are real imports (SCR-005)
   - SEC-1270 — command_policy has no dead sections and guards all .env readers (SCR-006)
   - REG-1271 — Execution/risk arch-baseline findings are tracked in the registry (OPS-018)
+  - SECR-001 — Secrets are redacted before logs and rendered exceptions reach context
 """
 
 from __future__ import annotations
@@ -317,6 +318,9 @@ def test_command_policy_has_no_dead_sections_and_guards_env_readers():
     policy = json.loads(_text("config/command_policy.json"))
     for dead in ("bounded_output", "observation_boundary", "ci_observability"):
         assert dead not in policy
+    deferred_delivery = policy["duplicate_delivery"]
+    assert deferred_delivery["enabled"] is False
+    assert deferred_delivery["limitations"]
     patterns = policy["secret_echo"]["patterns"]
 
     def blocked(cmd: str) -> bool:
@@ -327,9 +331,16 @@ def test_command_policy_has_no_dead_sections_and_guards_env_readers():
         "sed -n 1,30p .env",
         "grep . .env",
         "python3 -c \"print(open('.env').read())\"",
+        "env | sort",
+        "env -0 | grep TOKEN",
+        "printenv | grep GITHUB_TOKEN",
+        "echo $DATABASE_URL",
+        "printf '%s' \"$GITHUB_TOKEN\"",
     ):
         assert blocked(cmd), cmd
     assert not blocked("grep -n RISK_ .env.example")
+    assert not blocked("cat .env.example")
+    assert not blocked("head -n 10 .env.sample")
 
 
 # --- OPS-018 ---------------------------------------------------------------

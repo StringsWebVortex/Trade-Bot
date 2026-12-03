@@ -145,7 +145,17 @@ _RESUMABLE = frozenset({CompletionState.ACTIVE, CompletionState.ABANDONED})
 
 STATUS_TRANSITIONS: Mapping[CompletionState, frozenset[CompletionState]] = types.MappingProxyType(
     {
-        CompletionState.ACTIVE: frozenset(set(CompletionState) - {CompletionState.ACTIVE}),
+        CompletionState.ACTIVE: frozenset(
+            {
+                CompletionState.COMPLETE,
+                CompletionState.PAUSED,
+                CompletionState.PAUSED_WITH_UNCOMMITTED_WIP,
+                CompletionState.BLOCKED,
+                CompletionState.FAILED,
+                CompletionState.STALE,
+                CompletionState.ABANDONED,
+            }
+        ),
         CompletionState.PAUSED: _RESUMABLE,
         CompletionState.PAUSED_WITH_UNCOMMITTED_WIP: _RESUMABLE,
         CompletionState.BLOCKED: _RESUMABLE,
@@ -165,7 +175,14 @@ _NEEDS_NEXT_ACTION = frozenset(
     }
 )
 
-_DELIVERABLE_ORDER = tuple(DeliverableState)
+_DELIVERABLE_ORDER = (
+    DeliverableState.REQUESTED,
+    DeliverableState.IMPLEMENTED,
+    DeliverableState.VERIFIED,
+    DeliverableState.COMMITTED,
+    DeliverableState.PUSHED,
+    DeliverableState.DELIVERED,
+)
 
 
 @dataclass(slots=True)
@@ -462,7 +479,7 @@ def _decode(tp: Any, value: object, where: str) -> Any:
         if not isinstance(value, dict):
             raise ManifestError(f"{where}: expected an object")
         return dict(value)
-    if dataclasses.is_dataclass(tp):
+    if isinstance(tp, type) and dataclasses.is_dataclass(tp):
         return from_dict(tp, value, where)
     if isinstance(tp, type) and issubclass(tp, StrEnum):
         try:
@@ -626,10 +643,12 @@ def set_deliverable_state(
     now: str,
     allow_regress: bool = False,
 ) -> Deliverable:
-    for deliverable in task.deliverables:
-        if deliverable.deliverable_id == deliverable_id:
+    deliverable: Deliverable | None = None
+    for candidate in task.deliverables:
+        if candidate.deliverable_id == deliverable_id:
+            deliverable = candidate
             break
-    else:
+    if deliverable is None:
         raise ManifestError(f"{task.task_id} has no deliverable {deliverable_id!r}")
     old = _DELIVERABLE_ORDER.index(deliverable.state)
     new = _DELIVERABLE_ORDER.index(state)

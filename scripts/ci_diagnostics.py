@@ -41,6 +41,7 @@ except ImportError:  # Windows: prfail runs there through Git Bash
     import msvcrt
 
 API_ROOT = "https://api.github.com/"
+EXPECTED_REPOSITORY = "StringsWebVortex/Trade-Bot"
 API_VERSION = "2022-11-28"
 MASTER_NAME = "CI Non-Success Diagnostic Report"
 COLLECTOR_WORKFLOW_PATH = ".github/workflows/ci-diagnostics.yml"
@@ -225,8 +226,12 @@ def _pages(path: str, key: str) -> list[dict[str, Any]]:
 
 def _repo_slug() -> str:
     configured = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    if configured and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", configured):
-        return configured
+    if configured:
+        if configured.casefold() != EXPECTED_REPOSITORY.casefold():
+            raise DiagnosticError(
+                "CI diagnostics are restricted to the authorized Trade-Bot repository"
+            )
+        return EXPECTED_REPOSITORY
     root = Path(__file__).resolve().parents[1]
     try:
         proc = subprocess.run(
@@ -241,7 +246,12 @@ def _repo_slug() -> str:
         raise DiagnosticError("Cannot determine the GitHub repository") from exc
     if proc.returncode != 0:
         raise DiagnosticError("Cannot determine the GitHub repository")
-    return github_slug(proc.stdout)
+    slug = github_slug(proc.stdout)
+    if slug.casefold() != EXPECTED_REPOSITORY.casefold():
+        raise DiagnosticError(
+            "CI diagnostics are restricted to the authorized Trade-Bot repository"
+        )
+    return EXPECTED_REPOSITORY
 
 
 def github_slug(url: str, remote: str = "origin") -> str:
@@ -958,8 +968,8 @@ def _collect() -> int:
     if os.environ.get("GITHUB_ACTIONS", "").lower() != "true":
         raise DiagnosticError("collector execution is restricted to GitHub Actions runners")
     slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug):
-        raise DiagnosticError("GITHUB_REPOSITORY is missing or malformed")
+    if slug.casefold() != EXPECTED_REPOSITORY.casefold():
+        raise DiagnosticError("collector is restricted to the authorized Trade-Bot repository")
 
     if event_name == "workflow_run":
         trigger = event.get("workflow_run")

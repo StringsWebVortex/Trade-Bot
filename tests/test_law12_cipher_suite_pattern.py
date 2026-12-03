@@ -24,14 +24,7 @@ from pathlib import Path
 
 import pytest
 
-VALIDATOR = (
-    Path(__file__).resolve().parent.parent
-    / ".claude"
-    / "skills"
-    / "crypto-architect"
-    / "scripts"
-    / "validate_arch.py"
-)
+VALIDATOR = Path(__file__).resolve().parent.parent / "scripts" / "architecture" / "validate_arch.py"
 
 
 @pytest.fixture(scope="module")
