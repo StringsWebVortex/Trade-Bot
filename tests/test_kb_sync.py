@@ -257,3 +257,17 @@ def test_cli_full_mode_rebuilds_the_index(tmp_path, monkeypatch):
     assert code == 0
     assert "indexed 1 files" in output
     assert saved["files"]["source.py"]["symbols"][0]["name"] == "Source"
+
+
+def test_cli_file_mode_removes_an_existing_but_excluded_source(tmp_path, monkeypatch):
+    (tmp_path / "image.png").write_bytes(b"image")
+    index = tmp_path / ".kb" / "index.json"
+    index.parent.mkdir()
+    index.write_text(
+        json.dumps({"files": {"image.png": {"hash": "old", "symbols": []}}}),
+        encoding="utf-8",
+    )
+    code, output = _run_cli(monkeypatch, tmp_path, ["--file", "image.png"])
+    assert code == 0
+    assert "indexed 0 files" in output
+    assert json.loads(index.read_text(encoding="utf-8")) == {"files": {}}
