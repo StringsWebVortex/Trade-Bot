@@ -158,6 +158,7 @@ class TestSecretEchoPolicy:
             "printenv | grep GITHUB_TOKEN",
             "echo $DATABASE_URL",
             "printf '%s' \"$GITHUB_TOKEN\"",
+            "printf '%s' \"${GITHUB_TOKEN}\"",
         ],
     )
     def test_secret_echo_commands_are_refused_before_execution(self, command, monkeypatch):
