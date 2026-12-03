@@ -413,7 +413,6 @@ class TestTheSkillAppliesWithoutBeingInvoked:
         assert result.returncode == 0
         assert "degraded" in result.stderr
 
-
     def test_remote_github_write_emits_ci_verification_context(self):
         result = subprocess.run(
             [sys.executable, str(HOOK)],
