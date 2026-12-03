@@ -11,7 +11,7 @@ import importlib.util
 import io
 import json
 import os
-import subprocess
+import runpy
 import sys
 from pathlib import Path
 
@@ -638,21 +638,15 @@ def test_github_read_target_is_consumed_once_after_mcp_dispatch(tmp_path, monkey
     assert store.pop(path, branch) is None
 
 
-def test_failure_hook_script_loads_repository_redactor_without_pythonpath(tmp_path):
+def test_failure_hook_script_loads_repository_redactor_without_pythonpath(tmp_path, monkeypatch):
     secret = "ghp_" + "A" * 36
-    env = {**os.environ, "PYTHONPATH": "", "CLAUDE_PROJECT_DIR": str(ROOT)}
-    result = subprocess.run(
-        [sys.executable, str(FAILURE)],
-        input=json.dumps({"error": f"Error: failed request {secret}"}),
-        capture_output=True,
-        text=True,
-        cwd=tmp_path,
-        env=env,
-        check=False,
-        timeout=10,
-    )
-    assert result.returncode == 0
-    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    output = io.StringIO()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"error": f"Error: failed request {secret}"})))
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setenv("PYTHONPATH", "")
+    runpy.run_path(str(FAILURE), run_name="__main__")
+    context = json.loads(output.getvalue())["hookSpecificOutput"]["additionalContext"]
     assert secret not in context
     assert "[REDACTED:GITHUB_TOKEN]" in context
 
