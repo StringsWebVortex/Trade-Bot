@@ -3,6 +3,7 @@
 The report verifies structural references and on-disk test targets only. It does
 not claim that a test ran or passed; execution evidence belongs to CI.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -10,6 +11,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_PROJECT_ROOT / "src"))
@@ -19,8 +21,6 @@ except ImportError:  # CI must fail closed if the canonical loader is unavailabl
     RegistryError = RuntimeError  # type: ignore[assignment,misc]
     load_registry = None
     read_registry_document = None
-from typing import Any
-
 try:
     import jsonschema
 except ImportError:  # A missing validator must never produce a green audit.
@@ -41,8 +41,9 @@ def _finding(code: str, message: str, entry_id: str = "") -> dict[str, str]:
     return item
 
 
-def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
-          schema_rel: str = DEFAULT_SCHEMA) -> dict[str, Any]:
+def audit(
+    root: Path, registry_rel: str = DEFAULT_REGISTRY, schema_rel: str = DEFAULT_SCHEMA
+) -> dict[str, Any]:
     """Return a deterministic audit report for the registry at *root*."""
     findings: list[dict[str, str]] = []
     root = root.resolve()
@@ -56,7 +57,15 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
             raise RegistryError("canonical quality registry loader is unavailable")
         raw = read_registry_document(registry_path)
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, json.JSONDecodeError, RegistryError) as exc:
+    except RegistryError as exc:
+        return {
+            "schema_version": 1,
+            "registry": registry_rel,
+            "entry_count": 0,
+            "findings": [_finding("REGISTRY_INPUT_ERROR", str(exc))],
+            "passed": False,
+        }
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         return {
             "schema_version": 1,
             "registry": registry_rel,
@@ -66,10 +75,12 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
         }
 
     if jsonschema is None:
-        findings.append(_finding(
-            "VALIDATOR_UNAVAILABLE",
-            "jsonschema is unavailable; refusing to accept an unvalidated registry",
-        ))
+        findings.append(
+            _finding(
+                "VALIDATOR_UNAVAILABLE",
+                "jsonschema is unavailable; refusing to accept an unvalidated registry",
+            )
+        )
     else:
         try:
             jsonschema.Draft7Validator.check_schema(schema)
@@ -80,9 +91,7 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
             )
             for error in errors:
                 location = "/".join(str(part) for part in error.path) or "<root>"
-                findings.append(_finding(
-                    "SCHEMA_INVALID", f"{location}: {error.message}"
-                ))
+                findings.append(_finding("SCHEMA_INVALID", f"{location}: {error.message}"))
         except (jsonschema.SchemaError, TypeError) as exc:
             findings.append(_finding("SCHEMA_INVALID", str(exc)))
 
@@ -90,12 +99,20 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
     # dependency semantics, and owning-module paths. Keep this audit useful for
     # small fixture registries while enforcing the full contract in the project.
     required_loader_keys = {
-        "registry_version", "kind_definitions", "status_definitions",
-        "criticality_definitions", "test_types", "subsystems", "phases", "entries",
+        "registry_version",
+        "kind_definitions",
+        "status_definitions",
+        "criticality_definitions",
+        "test_types",
+        "subsystems",
+        "phases",
+        "entries",
     }
     if isinstance(raw, dict) and required_loader_keys.issubset(raw):
         if load_registry is None:
-            findings.append(_finding("LOADER_UNAVAILABLE", "canonical quality registry loader is unavailable"))
+            findings.append(
+                _finding("LOADER_UNAVAILABLE", "canonical quality registry loader is unavailable")
+            )
         else:
             try:
                 load_registry(path=registry_path, root=root, schema_path=schema_path)
@@ -123,25 +140,49 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
 
         for verification in entry.get("verification", []) or []:
             if not isinstance(verification, dict):
-                findings.append(_finding("VERIFICATION_INVALID", "verification must be an object", entry_id))
+                findings.append(
+                    _finding("VERIFICATION_INVALID", "verification must be an object", entry_id)
+                )
                 continue
             test = verification.get("test", "")
             if not isinstance(test, str) or not _TEST_PATH.fullmatch(test):
-                findings.append(_finding("TEST_PATH_INVALID", f"unsafe or unsupported test path: {test!r}", entry_id))
+                findings.append(
+                    _finding(
+                        "TEST_PATH_INVALID", f"unsafe or unsupported test path: {test!r}", entry_id
+                    )
+                )
                 continue
             file_part = test.split("::", 1)[0]
+            relative_test = Path(file_part.replace("\\", "/"))
+            if relative_test.is_absolute() or ".." in relative_test.parts:
+                findings.append(
+                    _finding(
+                        "TEST_PATH_INVALID",
+                        f"test target must be a normalized repository-relative path: {file_part}",
+                        entry_id,
+                    )
+                )
+                continue
             try:
-                target = (root / file_part).resolve(strict=True)
+                target = (root / relative_test).resolve(strict=True)
                 target.relative_to(root)
                 if not target.is_file():
                     raise FileNotFoundError(file_part)
             except (OSError, ValueError):
-                findings.append(_finding("TEST_MISSING", f"test target is missing or escapes the repository: {file_part}", entry_id))
+                findings.append(
+                    _finding(
+                        "TEST_MISSING",
+                        f"test target is missing or escapes the repository: {file_part}",
+                        entry_id,
+                    )
+                )
 
     for entry_id, entry in by_id.items():
         for dependency in entry.get("depends_on", []) or []:
             if dependency not in by_id:
-                findings.append(_finding("DEPENDENCY_MISSING", f"unknown dependency {dependency!r}", entry_id))
+                findings.append(
+                    _finding("DEPENDENCY_MISSING", f"unknown dependency {dependency!r}", entry_id)
+                )
 
     # DFS with three colours; emit one stable finding per back-edge.
     colour: dict[str, int] = {}
@@ -162,11 +203,11 @@ def audit(root: Path, registry_rel: str = DEFAULT_REGISTRY,
         if colour.get(entry_id, 0) == 0:
             visit(entry_id)
     for source, target in sorted(cycle_edges):
-        findings.append(_finding("DEPENDENCY_CYCLE", f"dependency cycle edge {source} -> {target}", source))
+        findings.append(
+            _finding("DEPENDENCY_CYCLE", f"dependency cycle edge {source} -> {target}", source)
+        )
 
-    findings.sort(key=lambda item: (
-        item.get("entry_id", ""), item["code"], item["message"]
-    ))
+    findings.sort(key=lambda item: (item.get("entry_id", ""), item["code"], item["message"]))
     return {
         "schema_version": 1,
         "registry": registry_rel,
