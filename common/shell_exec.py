@@ -124,6 +124,25 @@ def _refused(command: str, classification: str, reason: str) -> dict[str, Any]:
 
 
 
+def _destructive_policy_violation(command: str) -> str:
+    """Require the configured human-authorization marker for destructive work."""
+    try:
+        policy = json.loads(COMMAND_POLICY_PATH.read_text(encoding="utf-8"))
+        section = policy.get("destructive") if isinstance(policy, dict) else None
+        if not isinstance(section, dict) or not isinstance(section.get("enabled"), bool):
+            raise ValueError("destructive policy must declare a boolean enabled flag")
+        if not section["enabled"]:
+            return "destructive command execution is disabled by repository policy"
+        marker = section.get("allow_marker")
+        if not isinstance(marker, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]+", marker):
+            raise ValueError("destructive policy must declare a valid shell assignment marker")
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        return f"destructive policy unavailable or invalid; command refused ({type(exc).__name__})"
+    if not re.match(re.escape(marker) + r"\\s+", command):
+        return f"destructive command requires the explicit authorization marker {marker!r}"
+    return ""
+
+
 def _secret_echo_violation(command: str) -> str:
     """Apply the repository-owned secret-echo policy before any command runs."""
     try:
@@ -389,6 +408,10 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
             f"matches a {detected!r} pattern. Correct the declaration -- "
             f"do not weaken the check.",
         )
+    if detected == "destructive" or declared == "destructive":
+        destructive_problem = _destructive_policy_violation(cmd)
+        if destructive_problem:
+            return _refused(cmd, declared, destructive_problem)
     if declared == "destructive" and not declaration.get("confirm_destructive", False):
         return _refused(
             cmd,
