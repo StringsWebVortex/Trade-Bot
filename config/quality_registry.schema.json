@@ -107,7 +107,7 @@
   "definitions": {
     "id": {
       "type": "string",
-      "pattern": "^(INV-[0-9]{3}|REG-[0-9]{4}|SEC-[0-9]{4}|[A-Z]{3,5}-[0-9]{3})$"
+      "pattern": "^(INV-[0-9]{3}|REG-[0-9]{4,6}|SEC-[0-9]{4,6}|[A-Z]{3,5}-[0-9]{3})$"
     },
     "entry": {
       "type": "object",
