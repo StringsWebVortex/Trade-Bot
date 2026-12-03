@@ -267,3 +267,23 @@ def test_validator_deduplicates_and_sorts_errors(tmp_path: Path) -> None:
     (tmp_path / ".claude/agents/reviewer.md").write_text("not frontmatter", encoding="utf-8")
     errors = ScaffoldValidator(tmp_path).validate()
     assert errors == sorted(set(errors))
+
+
+def test_validator_rejects_local_patch_bash_permission(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    settings = json.loads((tmp_path / ".claude/settings.json").read_text())
+    settings["permissions"]["allow"].append("Bash(python3 scripts/apply_ci_patch.py *)")
+    write(tmp_path, ".claude/settings.json", json.dumps(settings))
+    errors = ScaffoldValidator(tmp_path).validate()
+    assert any("only the exact prfail CI diagnostic command" in item for item in errors)
+
+
+def test_bash_agent_cannot_recommend_local_patch_execution(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    write(
+        tmp_path,
+        ".claude/agents/fixer.md",
+        "---\nname: fixer\ndescription: Fix code\ntools: Bash, mcp__github__create_or_update_file, mcp__github__create_branch\nmodel: sonnet\n---\nUse scripts/apply_ci_patch.py to write files.\n",
+    )
+    errors = ScaffoldValidator(tmp_path).validate()
+    assert any("apply_ci_patch.py" in item for item in errors)
