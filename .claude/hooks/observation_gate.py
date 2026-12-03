@@ -187,23 +187,52 @@ def _compact_mcp_dict(response: dict) -> dict:
 
 
 def _extract_file_body(response: Any) -> tuple[str | None, str, str]:
+    """Extract text and the Git blob SHA from GitHub MCP legacy or 2026-07-28 results."""
     sha = ""
     encoding = ""
+    blocks: Any = None
     content: Any = response
+
     if isinstance(response, dict):
         sha = str(response.get("sha") or response.get("blob_sha") or "")
         encoding = str(response.get("encoding") or "")
-        for key in ("content", "body", "text"):
-            if key in response:
-                content = response[key]
-                break
+        structured = response.get("structuredContent")
+        if isinstance(structured, dict) and isinstance(structured.get("content"), list):
+            blocks = structured["content"]
+        elif isinstance(response.get("content"), list):
+            blocks = response["content"]
+        else:
+            for key in ("content", "body", "text"):
+                if key in response:
+                    content = response[key]
+                    break
+    elif isinstance(response, list):
+        blocks = response
+
+    if isinstance(blocks, list):
+        body: str | None = None
+        for item in blocks:
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("type")
+            if kind == "text":
+                text = item.get("text")
+                if isinstance(text, str):
+                    match = re.search(r"\bSHA:\s*([0-9a-f]{40})\b", text, re.IGNORECASE)
+                    if match and not sha:
+                        sha = match.group(1)
+                    if body is None and not match and not text.lower().startswith("successfully downloaded"):
+                        body = text
+            elif kind == "resource":
+                resource = item.get("resource")
+                if isinstance(resource, dict) and isinstance(resource.get("text"), str):
+                    body = resource["text"]
+                    encoding = ""
+                    break
+        return body, sha, encoding
+
     if isinstance(content, list):
-        chunks = [
-            str(item.get("text", ""))
-            for item in content
-            if isinstance(item, dict) and item.get("type") == "text"
-        ]
-        content = "\n".join(chunks) if chunks else None
+        return _extract_file_body(content)
     if not isinstance(content, str):
         return None, sha, encoding
     if encoding.lower() == "base64":
@@ -214,37 +243,49 @@ def _extract_file_body(response: Any) -> tuple[str | None, str, str]:
     return content, sha, encoding
 
 
-def _replace_file_body(response: Any, body: str) -> Any:
-    if isinstance(response, dict):
-        result = dict(response)
-        for key in ("content", "body", "text"):
-            if key in result:
-                current = result[key]
-                if isinstance(current, list):
-                    blocks = []
-                    replaced = False
-                    for item in current:
-                        if isinstance(item, dict) and item.get("type") == "text" and not replaced:
-                            blocks.append({**item, "text": body})
-                            replaced = True
-                        else:
-                            blocks.append(item)
-                    result[key] = blocks if replaced else [{"type": "text", "text": body}]
-                else:
-                    result[key] = body
-                return result
-        result["content"] = body
-        return result
-    if isinstance(response, list):
-        result = []
-        replaced = False
-        for item in response:
-            if isinstance(item, dict) and item.get("type") == "text" and not replaced:
+def _replace_content_blocks(blocks: list, body: str) -> list:
+    """Replace embedded file text while preserving MCP status and resource metadata."""
+    result = []
+    replaced = False
+    for item in blocks:
+        if not isinstance(item, dict):
+            result.append(item)
+            continue
+        if item.get("type") == "resource" and isinstance(item.get("resource"), dict):
+            resource = item["resource"]
+            if isinstance(resource.get("text"), str) and not replaced:
+                result.append({**item, "resource": {**resource, "text": body}})
+                replaced = True
+                continue
+        if item.get("type") == "text":
+            text = item.get("text")
+            is_status = isinstance(text, str) and (
+                "successfully downloaded" in text.lower() or re.search(r"\bSHA:\s*[0-9a-f]{40}\b", text, re.IGNORECASE)
+            )
+            if not replaced and isinstance(text, str) and not is_status:
                 result.append({**item, "text": body})
                 replaced = True
-            else:
-                result.append(item)
-        return result if replaced else [{"type": "text", "text": body}]
+                continue
+        result.append(item)
+    if not replaced:
+        result.append({"type": "text", "text": body})
+    return result
+
+
+def _replace_file_body(response: Any, body: str) -> Any:
+    """Return a Claude-compatible MCP content-block array with only the bounded text."""
+    if isinstance(response, dict):
+        structured = response.get("structuredContent")
+        if isinstance(structured, dict) and isinstance(structured.get("content"), list):
+            return _replace_content_blocks(structured["content"], body)
+        content = response.get("content")
+        if isinstance(content, list):
+            return _replace_content_blocks(content, body)
+        if isinstance(content, str) or isinstance(response.get("body"), str) or isinstance(response.get("text"), str):
+            return body
+        return [{"type": "text", "text": body}]
+    if isinstance(response, list):
+        return _replace_content_blocks(response, body)
     return body
 
 
