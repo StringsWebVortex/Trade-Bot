@@ -576,7 +576,13 @@ def _github_route_violation(event: dict) -> str:
 
 
 def _read_boundary_violation(event: dict, policy: dict) -> str:
-    if event.get("tool_name") != "Read":
+    configured_tools = policy.get("native_read_tools", []) if isinstance(policy, dict) else []
+    native_read_tools = {"Read"}
+    if isinstance(configured_tools, list):
+        native_read_tools.update(
+            item for item in configured_tools if isinstance(item, str) and item.strip()
+        )
+    if event.get("tool_name") not in native_read_tools:
         return ""
     data = event.get("tool_input") or {}
     limit = data.get("limit")
