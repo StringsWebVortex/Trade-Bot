@@ -5,9 +5,12 @@ from __future__ import annotations
 import io
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
+HOOK_DIR = Path(__file__).resolve().parents[2] / ".claude" / "hooks"
+sys.path.insert(0, str(HOOK_DIR))
 import quality_gate  # noqa: E402
 
 
