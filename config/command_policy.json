@@ -18,7 +18,7 @@
     "enabled": true,
     "_note": "Refuse commands that would print a credential store straight into the transcript, which is how a secret ends up in an LLM context and in the session log.",
     "patterns": [
-      "\\bcat\\b[^|]*\\.(env|pem|key|p12|pfx|keystore)\\b",
+      "\\bcat\\b[^|]*\\.(env(?!\\.(example|sample|template))|pem|key|p12|pfx|keystore)\\b",
       "\\b(head|tail|sed|awk|grep|egrep|rg|less|more|bat|strings|xxd|od|cut|sort|nl|tac|base64)\\b[^|;&]*\\.(env(?!\\.(example|sample|template))|pem|key|p12|pfx|keystore)\\b",
       "\\b(head|tail|sed|awk|grep|egrep|rg|less|more|bat|strings|xxd|od|cut|sort|nl|tac|base64)\\b[^|;&]*(id_rsa|id_ed25519|\\.netrc|\\.pgpass)\\b",
       "\\bpython(?:3)?(?:\\.\\d+)?\\b[\\s\\S]*\\bopen\\([^)]*\\.(env(?!\\.(example|sample|template))|pem|key|p12|pfx|keystore)\\b",
