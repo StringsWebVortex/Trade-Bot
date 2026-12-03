@@ -200,20 +200,14 @@ class TestTheExpensiveInstallIsCached:
                 body = _run_bodies(job)
                 if "torch" not in body:
                     continue
-                if "-r requirements-torch.txt" in body:
-                    manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
-                    assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
-                else:
-                    assert "download.pytorch.org/whl/cpu" in body, f"{path.name}:{job_id}"
+                assert "-r requirements-torch.txt" in body, f"{path.name}:{job_id}"
+                manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
+                assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
 
     def test_the_container_image_takes_torch_from_the_cpu_index_too(self):
         """
-        REG-0012. The rule above globs .github/workflows, so the Dockerfile sat
-        outside it: the image installed `-r requirements.txt` straight from
-        PyPI, pulled the CUDA-bundling torch wheel into a build layer, and the
-        container job died on "No space left on device" before it reached the
-        scan. torch is never named in the Dockerfile -- it arrives through the
-        requirements file -- so the condition is the install, not the word.
+        REG-0012. The container must install the shared CPU torch manifest
+        before the runtime requirements so the CUDA wheel is never resolved.
         """
         dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
         installs_requirements = "-r requirements.txt" in dockerfile
