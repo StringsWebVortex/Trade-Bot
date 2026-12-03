@@ -64,6 +64,13 @@ def valid_tree(root: Path) -> None:
                     "config/observation_boundary.json",
                     ".github/workflows",
                     "src/agent_control",
+                    "src/quality",
+                    ".claude/skills/quality-engineering",
+                    "config/quality_registry.d",
+                    "tests/agent_control",
+                    "tests/quality",
+                    "tests/claude",
+                    "docs/quality",
                 ],
                 "github_only_route": {"repository": "StringsWebVortex/Trade-Bot"},
             }
