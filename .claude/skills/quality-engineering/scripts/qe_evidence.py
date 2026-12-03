@@ -57,7 +57,15 @@ def audit(
             raise RegistryError("canonical quality registry loader is unavailable")
         raw = read_registry_document(registry_path)
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, json.JSONDecodeError, RegistryError) as exc:
+    except RegistryError as exc:
+        return {
+            "schema_version": 1,
+            "registry": registry_rel,
+            "entry_count": 0,
+            "findings": [_finding("REGISTRY_INPUT_ERROR", str(exc))],
+            "passed": False,
+        }
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         return {
             "schema_version": 1,
             "registry": registry_rel,
@@ -145,8 +153,18 @@ def audit(
                 )
                 continue
             file_part = test.split("::", 1)[0]
+            relative_test = Path(file_part.replace("\\", "/"))
+            if relative_test.is_absolute() or ".." in relative_test.parts:
+                findings.append(
+                    _finding(
+                        "TEST_PATH_INVALID",
+                        f"test target must be a normalized repository-relative path: {file_part}",
+                        entry_id,
+                    )
+                )
+                continue
             try:
-                target = (root / file_part).resolve(strict=True)
+                target = (root / relative_test).resolve(strict=True)
                 target.relative_to(root)
                 if not target.is_file():
                     raise FileNotFoundError(file_part)
