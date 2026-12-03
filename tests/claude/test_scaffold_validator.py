@@ -287,3 +287,12 @@ def test_bash_agent_cannot_recommend_local_patch_execution(tmp_path: Path) -> No
     )
     errors = ScaffoldValidator(tmp_path).validate()
     assert any("apply_ci_patch.py" in item for item in errors)
+
+
+def test_validator_rejects_native_edit_quality_matcher(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    settings = json.loads((tmp_path / ".claude/settings.json").read_text())
+    settings["hooks"]["PostToolUse"][1]["matcher"] = "Write|mcp__github__create_or_update_file"
+    write(tmp_path, ".claude/settings.json", json.dumps(settings))
+    errors = ScaffoldValidator(tmp_path).validate()
+    assert any("native edit hooks are not part" in item for item in errors)
