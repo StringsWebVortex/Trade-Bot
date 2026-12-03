@@ -122,8 +122,6 @@ def _refused(command: str, classification: str, reason: str) -> dict[str, Any]:
     }
 
 
-
-
 def _destructive_policy_violation(command: str) -> str:
     """Require the configured human-authorization marker for destructive work."""
     try:
@@ -161,7 +159,10 @@ def _secret_echo_violation(command: str) -> str:
     except (OSError, json.JSONDecodeError, TypeError, ValueError, re.error) as exc:
         return f"secret-echo policy unavailable or invalid; command refused ({type(exc).__name__})"
     if any(pattern.search(command) for pattern in compiled):
-        return "command may print a credential store or secret-bearing value; secret-echo policy refused execution"
+        return (
+            "command may print a credential store or secret-bearing value; "
+            "secret-echo policy refused execution"
+        )
     return ""
 
 
