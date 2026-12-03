@@ -157,7 +157,7 @@ def seeded_blob():
     store = ghc.BlobStore(PROJECT_DIR / ".claude" / ".hook-state" / "gh_blobs")
     path = "tests/_contract_fixture.py"
     body = "def value():\n    return 1\n" + "".join(f"# pad {i}\n" for i in range(40))
-    store.put(path, "contract/fixture", body, sha="fixturesha")
+    store.put(path, "contract/fixture", body, sha="ffffffffffffffffffffffffffffffffffffffff")
     yield path, body
     target = store._key(path, "contract/fixture")
     if target.exists():
@@ -174,7 +174,7 @@ class TestWriteRouteEndToEnd:
                 "path": path,
                 "branch": "contract/fixture",
                 "message": "fix value",
-                "sha": "fixturesha",
+                "sha": "ffffffffffffffffffffffffffffffffffffffff",
                 "content": (
                     f"{ghc.DELTA_SENTINEL}\n<<<<<<< OLD\n    return 1\n"
                     "======= NEW\n    return 2\n>>>>>>> END\n"
@@ -185,7 +185,7 @@ class TestWriteRouteEndToEnd:
         updated = decision["updatedInput"]
         # The agent sent four lines; GitHub receives the whole file.
         assert updated["content"] == body.replace("return 1", "return 2")
-        assert updated["sha"] == "fixturesha"
+        assert updated["sha"] == "ffffffffffffffffffffffffffffffffffffffff"
 
     def test_delta_without_a_fetched_body_is_refused(self) -> None:
         decision = decide(
@@ -210,7 +210,7 @@ class TestWriteRouteEndToEnd:
                 "path": path,
                 "branch": "contract/fixture",
                 "message": "rewrite",
-                "sha": "fixturesha",
+                "sha": "ffffffffffffffffffffffffffffffffffffffff",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
         )
@@ -428,3 +428,15 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
         )
         assert decision["permissionDecision"] == "deny"
         assert "get_status" in decision["permissionDecisionReason"]
+
+
+def test_blob_store_rejects_noncanonical_sha(tmp_path):
+    store = ghc.BlobStore(tmp_path / "blobs")
+    with pytest.raises(ValueError, match="40-character GitHub blob SHA"):
+        store.put("src/example.py", "feature/test", "content", sha="not-a-sha")
+
+
+def test_blob_store_rejects_source_bodies_over_two_megabytes(tmp_path):
+    store = ghc.BlobStore(tmp_path / "blobs")
+    with pytest.raises(ValueError, match="2 MB"):
+        store.put("src/example.py", "feature/test", "x" * (ghc.MAX_CACHED_BODY_BYTES + 1), sha="a" * 40)
