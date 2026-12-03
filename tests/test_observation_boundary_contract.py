@@ -332,7 +332,11 @@ def test_github_mcp_resource_reads_are_bounded_and_sha_bound(tmp_path, monkeypat
             },
         },
     ]
-    response = {"structuredContent": {"content": blocks}} if structured else {"content": blocks}
+    response = (
+        {"content": blocks, "structuredContent": {"content": blocks}}
+        if structured
+        else {"content": blocks}
+    )
     result = gate.transform(
         {
             "tool_name": "mcp__github__get_file_contents",
