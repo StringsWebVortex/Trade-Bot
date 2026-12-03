@@ -114,6 +114,7 @@ REQUIRED_FILES = (
     "requirements-dev.txt",
     "requirements-pyre.txt",
     "requirements-torch.txt",
+    "scripts/codex_setup.sh",
     ".pyre_configuration",
     ".python-version",
 )
