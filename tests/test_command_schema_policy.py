@@ -26,6 +26,7 @@ from common.command_schema import (
     rank,
     redact,
 )
+import common.shell_exec as shell_exec
 from common.shell_exec import run
 
 
@@ -139,6 +140,50 @@ class TestClassify:
     def test_rank_rejects_an_unknown_class(self):
         with pytest.raises(ValueError):
             rank("whatever")
+
+
+class TestSecretEchoPolicy:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "head -n 30 .env",
+            "sed -n 1,30p .env",
+            "grep . .env",
+            "python3 -c \"print(open('.env').read())\"",
+            "cat id_rsa",
+            "env",
+            "gh auth token",
+        ],
+    )
+    def test_secret_echo_commands_are_refused_before_execution(self, command, monkeypatch):
+        def unexpected_capture(*args, **kwargs):
+            raise AssertionError("secret-echo command reached subprocess execution")
+
+        monkeypatch.setattr(shell_exec, "_capture", unexpected_capture)
+        result = run({"command": command, "output_policy": {"max_lines": 5}})
+        assert result["attempt_count"] == 0
+        assert "secret-echo policy" in result["error"]
+
+    def test_safe_example_env_read_is_not_refused(self, monkeypatch):
+        monkeypatch.setattr(shell_exec, "_capture", lambda *args, **kwargs: (0, "safe example"))
+        result = run(
+            {"command": "grep -n RISK_ .env.example", "output_policy": {"max_lines": 5}}
+        )
+        assert result["attempt_count"] == 1
+        assert result["filtered_output"] == "safe example"
+
+    def test_invalid_secret_echo_policy_fails_closed(self, tmp_path, monkeypatch):
+        policy = tmp_path / "command_policy.json"
+        policy.write_text('{"secret_echo":{"enabled":true,"patterns":["["]}}')
+        monkeypatch.setattr(shell_exec, "COMMAND_POLICY_PATH", policy)
+        monkeypatch.setattr(
+            shell_exec,
+            "_capture",
+            lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not execute")),
+        )
+        result = run({"command": "echo harmless", "output_policy": {"max_lines": 5}})
+        assert result["attempt_count"] == 0
+        assert "policy unavailable or invalid" in result["error"]
 
 
 class TestClassificationEnforcement:
