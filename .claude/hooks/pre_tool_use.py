@@ -632,7 +632,7 @@ def _protected_boundary_violation(event: dict) -> str:
         return ""
     data = event.get("tool_input") or {}
     candidates = [data.get("file_path"), data.get("path")]
-    if name == "Bash":
+    if name == "bash":
         command = str(data.get("command", ""))
         candidates.extend(
             re.findall(r"(?:>|>>|tee\s+)\s*([./A-Za-z0-9_-][A-Za-z0-9_./-]*)", command)
