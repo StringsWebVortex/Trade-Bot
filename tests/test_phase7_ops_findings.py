@@ -39,7 +39,8 @@ def _requirements_torch_spec() -> str:
 
 
 def _cpu_manifest_torch_spec() -> str:
-    for line in (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8").splitlines():
+    manifest = PROJECT_ROOT / "requirements-torch.txt"
+    for line in manifest.read_text(encoding="utf-8").splitlines():
         stripped = line.split("#", 1)[0].strip()
         if re.match(r"torch(?![\\w-])", stripped):
             return stripped.replace(" ", "")
