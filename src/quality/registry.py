@@ -284,7 +284,7 @@ class QualityRegistry:
 
     def coverage_by_status(self) -> dict[str, int]:
         """How many entries sit at each declared status, zeroes included."""
-        counts = dict.fromkeys(self.status_definitions, 0)
+        counts: dict[str, int] = {status: 0 for status in self.status_definitions}
         for entry in self.entries:
             counts[entry.status] += 1
         return counts
@@ -539,7 +539,9 @@ def read_registry_document(path: Path | None = None) -> dict[str, Any]:
     entries = raw.get("entries") if isinstance(raw, dict) else None
     if not isinstance(entries, list):
         if overlay.exists():
-            raise RegistryError(f"{target.name} must contain an entries array before overlays can be loaded")
+            raise RegistryError(
+                f"{target.name} must contain an entries array before overlays can be loaded"
+            )
         return raw  # the schema reports the malformed base document
     if not overlay.exists():
         return raw
