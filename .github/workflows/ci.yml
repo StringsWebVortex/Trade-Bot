@@ -36,9 +36,7 @@ jobs:
             requirements-dev.txt
       - name: Install project and development dependencies
         run: |
-          uv pip install --system --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0"
           uv pip install --system -r requirements.txt -r requirements-dev.txt
-          uv pip install --system -e .
       - name: Ruff lint
         run: ruff check . --output-format=concise
       - name: Ruff format
@@ -99,9 +97,7 @@ jobs:
             requirements-dev.txt
       - name: Install project and test dependencies
         run: |
-          uv pip install --system --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0"
-          uv pip install --system -r requirements.txt -r requirements-dev.txt
-          uv pip install --system -e .
+          uv pip install --system --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-dev.txt
       - name: Run tests (sharded)
         run: |
           pytest -q \
