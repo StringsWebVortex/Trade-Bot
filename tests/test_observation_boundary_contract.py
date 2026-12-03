@@ -313,3 +313,67 @@ def test_failure_hook_emits_supported_post_tool_use_failure_output():
     assert specific["hookEventName"] == "PostToolUseFailure"
     assert "additionalContext" in specific
     assert "missing module" in specific["additionalContext"]
+
+
+@pytest.mark.parametrize("structured", [False, True])
+def test_github_mcp_resource_reads_are_bounded_and_sha_bound(tmp_path, monkeypatch, structured):
+    gate = load_module(GATE, "observation_gate_mcp_resource")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    sha = "a" * 40
+    body = "\n".join(f"source line {number}" for number in range(1, 7))
+    blocks = [
+        {"type": "text", "text": f"successfully downloaded text file (SHA: {sha})"},
+        {
+            "type": "resource",
+            "resource": {
+                "uri": "repo://StringsWebVortex/Trade-Bot/src/agent_control/hooks.py",
+                "mimeType": "text/plain",
+                "text": body,
+            },
+        },
+    ]
+    response = {"structuredContent": {"content": blocks}} if structured else {"content": blocks}
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__get_file_contents",
+            "tool_input": {
+                "path": "src/agent_control/hooks.py",
+                "ref": "feature/agent-work",
+                "tb_lines": "2-3",
+            },
+            "tool_response": response,
+        }
+    )
+    specific = result["hookSpecificOutput"]
+    assert specific["hookEventName"] == "PostToolUse"
+    output = specific["updatedToolOutput"]
+    assert isinstance(output, list)
+    assert output[0] == blocks[0]
+    resource = next(item["resource"] for item in output if item.get("type") == "resource")
+    assert resource["text"] == "2| source line 2\n3| source line 3"
+    assert body not in resource["text"]
+    cached = gate.ghc.BlobStore(tmp_path / ".claude" / ".hook-state" / "gh_blobs").get(
+        "src/agent_control/hooks.py", "feature/agent-work"
+    )
+    assert cached == {"body": body, "sha": sha}
+
+
+def test_github_mcp_resource_link_without_file_text_is_withheld(tmp_path, monkeypatch):
+    gate = load_module(GATE, "observation_gate_mcp_resource_link")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__get_file_contents",
+            "tool_input": {"path": "large.bin", "ref": "feature/agent-work", "tb_lines": "1-2"},
+            "tool_response": {
+                "content": [
+                    {"type": "text", "text": "File is too large to display (SHA: " + "b" * 40 + ")"},
+                    {"type": "resource_link", "uri": "https://example.invalid/download", "name": "large.bin"},
+                ]
+            },
+        }
+    )
+    output = result["hookSpecificOutput"]["updatedToolOutput"]
+    assert isinstance(output, list)
+    assert "metadata missing" in output[0]["text"]
+    assert "example.invalid" not in json.dumps(output)
