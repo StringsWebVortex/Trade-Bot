@@ -106,6 +106,23 @@ def write_within_budget(before: str, after: str) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------------
+# Private hook state directories
+# ---------------------------------------------------------------------------
+
+
+def _prepare_private_directory(directory: Path) -> None:
+    requested = Path(os.path.abspath(directory))
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        resolved = directory.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError("hook state directory cannot be resolved") from exc
+    if resolved != requested or not directory.is_dir():
+        raise ValueError("hook state directory must not traverse a symlink")
+    directory.chmod(0o700)
+
+
+# ---------------------------------------------------------------------------
 # Blob store
 # ---------------------------------------------------------------------------
 
@@ -114,10 +131,8 @@ class BlobStore:
     """Stores fetched file bodies in owner-only, atomic state files."""
 
     def __init__(self, directory: Path) -> None:
+        _prepare_private_directory(directory)
         self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with suppress(OSError):
-            self._dir.chmod(0o700)
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
