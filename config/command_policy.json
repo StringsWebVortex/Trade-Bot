@@ -27,7 +27,8 @@
       "\\b(env|printenv)\\b\\s*$",
       "\\bgit\\s+config\\b[^|]*(credential|url\\..*insteadOf)",
       "\\baws\\s+configure\\s+get\\b",
-      "\\bgh\\s+auth\\s+token\\b"
+      "\\bgh\\s+auth\\s+token\\b",
+      "\\bprintenv\\b[^|;&]*(?:\\||$)"
     ]
   },
   "ci_log_access": {
