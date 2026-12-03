@@ -42,7 +42,7 @@ _LIMITS = _load_limits()
 def _bounded_limit(name: str, default: int, ceiling: int) -> int:
     value = _LIMITS.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"observation limit {name!r} must be a positive integer")
+        return default
     return min(value, ceiling)
 
 
