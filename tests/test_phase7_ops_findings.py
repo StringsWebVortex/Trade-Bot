@@ -4,8 +4,8 @@ Audit findings OPS-011 and OPS-012: CI installs and scans what it claims to.
 OPS-011: ci.yml and the Dockerfile consume requirements-torch.txt for their
 CPU-only pre-install. Its version range must match requirements.txt exactly,
 so the second install cannot fetch the CUDA-bundling PyPI wheel. rag-ingest.yml
-and nightly-quality.yml retain their inline CPU pre-pass and are checked here
-against the same canonical requirements.txt spec.
+and nightly-quality.yml use the same manifest and are checked against the
+canonical requirements.txt spec.
 
 OPS-012: npm audit passes with a warning when the registry cannot be reached.
 That is deliberate on pull requests, but on the weekly schedule and a manual
