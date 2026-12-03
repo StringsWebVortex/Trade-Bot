@@ -203,7 +203,7 @@ REDACTION_PATTERNS: tuple[tuple[str, str], ...] = (
         "PRIVATE_KEY_UNTERMINATED",
     ),
     (
-        r"((?i:\b[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|APIKEY|API_KEY|PRIVATE_KEY)[A-Za-z0-9_]*)\s*[=:]\s*)(\S*)(\s|$)",
+        r"((?i:\b[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|APIKEY|API_KEY|PRIVATE_KEY)[A-Za-z0-9_]*)\s*[=:]\s*)(?!\[REDACTED:)(\S*)(\s|$)",
         "ENV_SECRET",
     ),
     (r"\b(xprv[A-Za-z0-9]{50,})", "BIP32_XPRV"),
