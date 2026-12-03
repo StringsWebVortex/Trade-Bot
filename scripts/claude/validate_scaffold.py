@@ -191,7 +191,7 @@ class ScaffoldValidator:
         post_entries = hooks.get("PostToolUse", [])
         if any(
             isinstance(entry, dict)
-            and re.search(r"(?:^|\\|)(?:Write|Edit|MultiEdit)(?:\\||$)", str(entry.get("matcher", "")))
+            and re.search(r"(?:^|\|)(?:Write|Edit|MultiEdit)(?:\||$)", str(entry.get("matcher", "")))
             for entry in post_entries
         ):
             self.error(".claude/settings.json:hooks.PostToolUse", "native edit hooks are not part of the GitHub-only agent route")
