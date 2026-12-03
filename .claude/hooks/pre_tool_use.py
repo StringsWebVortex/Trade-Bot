@@ -176,7 +176,7 @@ def _path_is_protected(value: str) -> bool:
 
 def _get_ci_verdict(hint: int | None = None) -> str:
     try:
-        import ci_verdict  # type: ignore[import-not-found]
+        from scripts import ci_verdict
 
         if not ci_verdict.has_credentials():
             return ""
@@ -620,7 +620,15 @@ def _read_boundary_violation(event: dict, policy: dict) -> str:
 
 def _protected_boundary_violation(event: dict) -> str:
     name = str(event.get("tool_name", ""))
-    if name not in {"Write", "Edit", "MultiEdit", "Bash", "mcp__github__create_or_update_file"}:
+    name = name.lower()
+    if name not in {
+        "write",
+        "edit",
+        "multiedit",
+        "bash",
+        "mcp__github__create_or_update_file",
+        "mcp__github__update_file",
+    }:
         return ""
     data = event.get("tool_input") or {}
     candidates = [data.get("file_path"), data.get("path")]
