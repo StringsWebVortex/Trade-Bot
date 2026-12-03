@@ -100,7 +100,9 @@ def test_remote_write_context_sanitizes_untrusted_labels_and_sha(monkeypatch, ca
 
 
 @pytest.mark.parametrize("payload", ["{", "[]", "null"])
-def test_malformed_or_non_object_payload_fails_open_without_raw_output(payload, monkeypatch, capsys):
+def test_malformed_or_non_object_payload_fails_open_without_raw_output(
+    payload, monkeypatch, capsys
+):
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
     assert quality_gate.main() == 0
     output = capsys.readouterr()
