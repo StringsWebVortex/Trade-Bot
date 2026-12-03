@@ -121,6 +121,15 @@ def _cap_chars(text: str, max_chars: int, label: str) -> str:
     return text[: max_chars - len(suffix)] + suffix
 
 
+def _compact_prefix_text(text: str, max_lines: int, max_chars: int, label: str) -> str:
+    lines = text.splitlines()
+    if len(lines) > max_lines:
+        kept = lines[:max_lines]
+        kept.append(f"[{label}: {len(lines) - max_lines} lines omitted]")
+        text = "\\n".join(kept)
+    return _cap_chars(text, max_chars, label)
+
+
 def _compact_long_text(
     text: str,
     label: str = "observation compacted",
@@ -419,11 +428,8 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
             additional_context="The bounded-read target was ambiguous or invalid; raw file content was withheld.",
         )
     redacted = _redact_text(sliced)
-    compacted = _compact_long_text(
-        redacted,
-        "source observation compacted",
-        max_lines=_MAX_SOURCE_LINES,
-        max_chars=_MAX_SOURCE_CHARS,
+    compacted = _compact_prefix_text(
+        redacted, _MAX_SOURCE_LINES, _MAX_SOURCE_CHARS, "source observation compacted"
     )
     return _wrap(
         _replace_file_body(response, compacted),
@@ -451,22 +457,16 @@ def transform(event: dict) -> dict:
                 redacted_diff = _redact_text(
                     "[diff-first: changed source; raw file contents withheld]\n" + diff
                 )
-                compacted_diff = _compact_long_text(
-                    redacted_diff,
-                    "diff observation compacted",
-                    max_lines=_MAX_DIFF_LINES,
-                    max_chars=_MAX_DIFF_CHARS,
+                compacted_diff = _compact_prefix_text(
+                    redacted_diff, _MAX_DIFF_LINES, _MAX_DIFF_CHARS, "diff observation compacted"
                 )
                 return _wrap(
                     compacted_diff,
                     additional_context="Changed source was represented by its bounded diff, not a full-file read.",
                 )
         redacted_source = _redact_text(response)
-        compacted_source = _compact_long_text(
-            redacted_source,
-            "source observation compacted",
-            max_lines=_MAX_SOURCE_LINES,
-            max_chars=_MAX_SOURCE_CHARS,
+        compacted_source = _compact_prefix_text(
+            redacted_source, _MAX_SOURCE_LINES, _MAX_SOURCE_CHARS, "source observation compacted"
         )
         return _wrap(compacted_source)
 
