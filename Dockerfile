@@ -39,15 +39,11 @@ WORKDIR /build
 # Copy only the manifest first so a source change does not invalidate the
 # dependency layer -- a rebuild that re-resolves every package is a rebuild
 # that can silently pick up something different.
-COPY requirements.txt ./
+COPY requirements.txt requirements-torch.txt ./
 
-# The CPU torch index first, for the same reason ci.yml does it (GOV-015).
-# PyPI's default torch wheel bundles the CUDA runtime: gigabytes of wheel for
-# an image that has no GPU and never executes a line of it. Unpacked into a
-# build layer it exhausted the runner's disk outright -- the container job
-# died on "No space left on device" before it reached the scan. The range pin
-# below is already satisfied when pip reaches requirements.txt, so that file
-# stays the single source of truth for the version.
+# The dedicated requirements file selects the CPU wheel index without
+# repeating a package pin in the Dockerfile. The main manifest keeps the
+# runtime dependency declaration; this file is the installation-source mirror.
 #
 # pip does not look inside --prefix for what is already installed, so the
 # second pass needs /install on PYTHONPATH. Without it the pre-pass's torch
@@ -56,7 +52,7 @@ COPY requirements.txt ./
 # its old dist-info stays in the image and the scan reads it (SEC-0012).
 RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir --prefix=/install \
-         --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0" \
+         -r requirements-torch.txt \
     && PYTHONPATH=/install/lib/python3.11/site-packages \
          python -m pip install --no-cache-dir --prefix=/install -r requirements.txt
 
