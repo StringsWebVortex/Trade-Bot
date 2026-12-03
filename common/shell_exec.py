@@ -132,7 +132,9 @@ def _destructive_policy_violation(command: str) -> str:
         if not section["enabled"]:
             return "destructive command execution is disabled by repository policy"
         marker = section.get("allow_marker")
-        if not isinstance(marker, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]+", marker):
+        if not isinstance(marker, str) or not re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]+", marker
+        ):
             raise ValueError("destructive policy must declare a valid shell assignment marker")
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         return f"destructive policy unavailable or invalid; command refused ({type(exc).__name__})"
@@ -151,8 +153,10 @@ def _secret_echo_violation(command: str) -> str:
         if not section["enabled"]:
             return ""
         patterns = section.get("patterns")
-        if not isinstance(patterns, list) or not patterns or any(
-            not isinstance(pattern, str) or not pattern for pattern in patterns
+        if (
+            not isinstance(patterns, list)
+            or not patterns
+            or any(not isinstance(pattern, str) or not pattern for pattern in patterns)
         ):
             raise ValueError("secret_echo policy must contain non-empty regex patterns")
         compiled = [re.compile(pattern, re.IGNORECASE) for pattern in patterns]
