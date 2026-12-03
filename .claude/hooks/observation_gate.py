@@ -144,6 +144,29 @@ def _compact_bash_stdout(stdout: str, is_prfail: bool) -> str:
     )
 
 
+def _compact_search_value(value: Any) -> tuple[Any, bool]:
+    """Bound every list in a structured GitHub code-search response."""
+    if isinstance(value, list):
+        truncated = len(value) > _MAX_SEARCH_ITEMS
+        compacted = []
+        for item in value[:_MAX_SEARCH_ITEMS]:
+            child, child_truncated = _compact_search_value(item)
+            compacted.append(child)
+            truncated = truncated or child_truncated
+        return compacted, truncated
+    if isinstance(value, dict):
+        compacted: dict[str, Any] = {}
+        truncated = False
+        for key, item in value.items():
+            compacted[key], child_truncated = _compact_search_value(item)
+            truncated = truncated or child_truncated
+        return compacted, truncated
+    if isinstance(value, str):
+        compacted = _compact_long_text(value)
+        return compacted, compacted != value
+    return value, False
+
+
 def _compact_search_output(raw: str) -> str:
     lines = raw.splitlines()
     if len(lines) <= _MAX_SEARCH_ITEMS:
@@ -412,6 +435,13 @@ def transform(event: dict) -> dict:
 
     if name == "Glob" and isinstance(response, str):
         return _wrap(_redact_text(_compact_glob_output(response)))
+
+    if name.lower().endswith("search_code"):
+        compacted, truncated = _compact_search_value(response)
+        context = f"GitHub code search result arrays are capped at {_MAX_SEARCH_ITEMS} items."
+        if truncated:
+            context += " Additional results or long fields were omitted."
+        return _wrap(_redact_value(compacted), additional_context=context)
 
     if name.lower().endswith("get_file_contents"):
         return _bounded_github_read(event, response)
