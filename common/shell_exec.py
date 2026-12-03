@@ -33,7 +33,10 @@ import signal
 import subprocess
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
+
+COMMAND_POLICY_PATH = Path(__file__).resolve().parents[1] / "config" / "command_policy.json"
 
 from common.command_schema import (
     CI_LOG_REFUSAL,
@@ -117,6 +120,30 @@ def _refused(command: str, classification: str, reason: str) -> dict[str, Any]:
         "started_at": datetime.now(UTC).isoformat(),
         "error": f"refused: {reason}",
     }
+
+
+
+
+def _secret_echo_violation(command: str) -> str:
+    """Apply the repository-owned secret-echo policy before any command runs."""
+    try:
+        policy = json.loads(COMMAND_POLICY_PATH.read_text(encoding="utf-8"))
+        section = policy.get("secret_echo") if isinstance(policy, dict) else None
+        if not isinstance(section, dict) or not isinstance(section.get("enabled"), bool):
+            raise ValueError("secret_echo policy must declare a boolean enabled flag")
+        if not section["enabled"]:
+            return ""
+        patterns = section.get("patterns")
+        if not isinstance(patterns, list) or not patterns or any(
+            not isinstance(pattern, str) or not pattern for pattern in patterns
+        ):
+            raise ValueError("secret_echo policy must contain non-empty regex patterns")
+        compiled = [re.compile(pattern, re.IGNORECASE) for pattern in patterns]
+    except (OSError, json.JSONDecodeError, TypeError, ValueError, re.error) as exc:
+        return f"secret-echo policy unavailable or invalid; command refused ({type(exc).__name__})"
+    if any(pattern.search(command) for pattern in compiled):
+        return "command may print a credential store or secret-bearing value; secret-echo policy refused execution"
+    return ""
 
 
 def _capture(
@@ -340,6 +367,10 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
     # shell string, is what a reviewer and the PreToolUse hook read.
     declared: str = declaration.get("classification", "read_only")
     detected: str = classify(cmd)
+
+    secret_echo_problem = _secret_echo_violation(cmd)
+    if secret_echo_problem:
+        return _refused(cmd, declared, secret_echo_problem)
 
     # ---- CI observability contract -------------------------------------
     # Ahead of every output control, because this is not an output-size
