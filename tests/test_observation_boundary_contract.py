@@ -336,10 +336,14 @@ def test_github_code_search_observation_caps_nested_result_lists():
 def test_observation_char_limits_match_the_configured_hard_ceilings():
     gate = load_module(GATE, "observation_boundary_char_limits")
     limits = json.loads(CONFIG.read_text())["limits"]
-    assert gate._MAX_SUCCESS_CHARS == min(limits["max_success_chars"], 6000)
-    assert gate._MAX_SOURCE_CHARS == min(limits["max_source_chars"], 6000)
-    assert gate._MAX_DIFF_CHARS == min(limits["max_diff_chars"], 10000)
-    assert gate._MAX_SEARCH_CHARS == min(limits["max_search_chars"], 6000)
+    expected_success = min(limits["max_success_chars"], 6000)
+    expected_source = min(limits["max_source_chars"], 6000)
+    expected_diff = min(limits["max_diff_chars"], 10000)
+    expected_search = min(limits["max_search_chars"], 6000)
+    assert expected_success == gate._MAX_SUCCESS_CHARS
+    assert expected_source == gate._MAX_SOURCE_CHARS
+    assert expected_diff == gate._MAX_DIFF_CHARS
+    assert expected_search == gate._MAX_SEARCH_CHARS
 
 
 def test_invalid_observation_limit_values_fall_back_to_safe_hard_caps():
