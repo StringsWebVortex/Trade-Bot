@@ -76,6 +76,20 @@ def test_configured_read_line_limit_is_enforced_by_pre_tool_hook():
     assert "hard 40-line" in pre._read_boundary_violation(event, config)
 
 
+def test_cloud_session_security_links_target_the_canonical_repository():
+    paths = [
+        PROJECT_DIR / "docs/security/claude-cloud-github-only.md",
+        PROJECT_DIR / "SECURITY.md",
+        PROJECT_DIR / ".github/ISSUE_TEMPLATE/config.yml",
+    ]
+    for path in paths:
+        content = path.read_text()
+        assert "StringsWebVortex/Trade-Bot" in content
+        assert "zulqarnain106612-cpu/Trade-Bot" not in content
+    schema = json.loads((PROJECT_DIR / "config/quality_registry.schema.json").read_text())
+    assert schema["$id"] == "https://github.com/StringsWebVortex/Trade-Bot/config/quality_registry.schema.json"
+
+
 def test_mcp_read_tool_patterns_match_only_the_active_github_read_routes():
     gate = load_module(GATE, "observation_boundary_mcp_patterns")
     config = json.loads(CONFIG.read_text())
