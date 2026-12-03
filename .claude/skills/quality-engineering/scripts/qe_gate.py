@@ -1,4 +1,5 @@
 """Quality-registry gate: detects ID collisions across concurrent branches."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,13 +16,14 @@ try:
 except ImportError:  # the project declares jsonschema; absence is a broken gate runtime
     jsonschema = None
 
-import qe_registry_refs as refs
 import qe_evidence
+import qe_registry_refs as refs
 
 _REPO = Path(__file__).resolve().parents[4]
 _SKILL = Path(__file__).resolve().parents[1]
 _CONFIG_PATH = _SKILL / "qe.config.json"
 _PLAN_SCHEMA_PATH = _SKILL / "schemas" / "change_plan.schema.json"
+
 
 @dataclass
 class GateResult:
@@ -39,6 +41,7 @@ def _register(gate_id: str):
     def decorator(fn: GateFn) -> GateFn:
         _GATE_REGISTRY[gate_id] = fn
         return fn
+
     return decorator
 
 
@@ -46,6 +49,7 @@ def _read_registry_entries(registry_path: str) -> list[dict]:
     """Read the merged base-plus-overlay registry from the working tree."""
     sys.path.insert(0, str(_REPO / "src"))
     from quality.registry import read_registry_document
+
     document = read_registry_document(Path(registry_path))
     entries = document.get("entries", [])
     if not isinstance(entries, list):
@@ -57,8 +61,11 @@ def _read_registry_entries(registry_path: str) -> list[dict]:
 def gate_registry_evidence(config: dict) -> GateResult:
     """Validate registry structure and on-disk test/dependency references."""
     registry_cfg = config.get("registry", {})
-    report = qe_evidence.audit(_REPO, registry_cfg.get("path", "config/quality_registry.json"),
-                               registry_cfg.get("schema", "config/quality_registry.schema.json"))
+    report = qe_evidence.audit(
+        _REPO,
+        registry_cfg.get("path", "config/quality_registry.json"),
+        registry_cfg.get("schema", "config/quality_registry.schema.json"),
+    )
     findings = [
         f"{item['code']}: {item.get('entry_id', '')} {item['message']}".strip()
         for item in report["findings"]
@@ -83,10 +90,16 @@ def gate_registry_id_collision(config: dict) -> GateResult:
             if isinstance(entry, dict) and isinstance(entry.get("id"), str)
         }
     except Exception as exc:
-        return GateResult(passed=True, blocking=False, detail=f"local registry unavailable; evidence gate owns failure: {exc}")
+        return GateResult(
+            passed=True,
+            blocking=False,
+            detail=f"local registry unavailable; evidence gate owns failure: {exc}",
+        )
 
     if not local_entries:
-        return GateResult(passed=True, blocking=False, detail="no registry ids allocated on this branch")
+        return GateResult(
+            passed=True, blocking=False, detail="no registry ids allocated on this branch"
+        )
 
     findings: list[str] = []
     try:
@@ -104,9 +117,13 @@ def gate_registry_id_collision(config: dict) -> GateResult:
                 if isinstance(entry, dict) and isinstance(entry.get("id"), str)
             }
 
-        new_entries = {entry_id: entry for entry_id, entry in local_entries.items() if entry_id not in base_ids}
+        new_entries = {
+            entry_id: entry for entry_id, entry in local_entries.items() if entry_id not in base_ids
+        }
         if not new_entries:
-            return GateResult(passed=True, blocking=False, detail="no new ids on this branch vs main")
+            return GateResult(
+                passed=True, blocking=False, detail="no new ids on this branch vs main"
+            )
 
         for ref in ref_names:
             if ref in {"refs/heads/main", "refs/remotes/origin/main", "refs/remotes/origin/HEAD"}:
@@ -128,7 +145,9 @@ def gate_registry_id_collision(config: dict) -> GateResult:
                     f"ID {entry_id!r} exists on {ref} with a different body — one branch has a stale allocation"
                 )
     except refs.GitUnavailable as exc:
-        return GateResult(passed=True, blocking=False, detail=f"git ref scan unavailable; advisory skipped: {exc}")
+        return GateResult(
+            passed=True, blocking=False, detail=f"git ref scan unavailable; advisory skipped: {exc}"
+        )
 
     if findings:
         return GateResult(
@@ -155,7 +174,9 @@ def _load_config() -> dict:
     if errors:
         first = errors[0]
         location = "/".join(str(part) for part in first.path) or "<root>"
-        raise ValueError(f"QE config schema violation at {location}: {first.message} ({len(errors)} error(s))")
+        raise ValueError(
+            f"QE config schema violation at {location}: {first.message} ({len(errors)} error(s))"
+        )
     return config
 
 
@@ -177,11 +198,15 @@ def _validate_plan(plan: dict) -> tuple[bool, str]:
     if errors:
         first = errors[0]
         location = "/".join(str(part) for part in first.path) or "<root>"
-        return False, f"plan schema violation at {location}: {first.message} ({len(errors)} error(s))"
+        return (
+            False,
+            f"plan schema violation at {location}: {first.message} ({len(errors)} error(s))",
+        )
 
     sys.path.insert(0, str(_REPO / "src"))
     try:
         from quality.registry import load_registry
+
         registry = load_registry()
     except Exception as exc:
         return False, f"cannot validate plan against the quality registry: {exc}"
@@ -242,25 +267,43 @@ def gate_change_plans(config: dict) -> GateResult:
         if diff is None:
             pass
         elif diff.returncode != 0:
-            findings.append(f"cannot determine PR change scope for plan coverage: {diff.stderr.strip()}")
+            findings.append(
+                f"cannot determine PR change scope for plan coverage: {diff.stderr.strip()}"
+            )
         else:
             changed = {line.strip() for line in diff.stdout.splitlines() if line.strip()}
             material_prefixes = (
-                ".claude/", ".github/workflows/", "config/", "src/", "common/",
-                "frontend/", "kg/", "orchestrator/", "rag_mongo/", "review/",
-                "scripts/", "tests/", "tools/",
+                ".claude/",
+                ".github/workflows/",
+                "config/",
+                "src/",
+                "common/",
+                "frontend/",
+                "kg/",
+                "orchestrator/",
+                "rag_mongo/",
+                "review/",
+                "scripts/",
+                "tests/",
+                "tools/",
             )
             material_files = {
-                "Dockerfile", "pyproject.toml", "requirements.txt",
-                "requirements-dev.txt", "requirements-pyre.txt", ".python-version",
+                "Dockerfile",
+                "pyproject.toml",
+                "requirements.txt",
+                "requirements-dev.txt",
+                "requirements-pyre.txt",
+                ".python-version",
             }
             material = {
-                path for path in changed
+                path
+                for path in changed
                 if path in material_files or path.startswith(material_prefixes)
             }
             existing_plans = {str(path.relative_to(_REPO)) for path in plans}
             changed_plans = {
-                path for path in changed & existing_plans
+                path
+                for path in changed & existing_plans
                 if path.startswith("docs/quality/change-plans/") and path.endswith(".json")
             }
             if material and not changed_plans:
@@ -269,7 +312,9 @@ def gate_change_plans(config: dict) -> GateResult:
                 )
 
     if findings:
-        return GateResult(False, True, sorted(findings), f"{len(findings)} change-plan violation(s)")
+        return GateResult(
+            False, True, sorted(findings), f"{len(findings)} change-plan violation(s)"
+        )
     return GateResult(True, True, detail=f"{len(plans)} change plan(s) validated")
 
 
@@ -277,7 +322,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="qe_gate")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--list", action="store_true", help="List all gate IDs and exit 0")
-    group.add_argument("--json", dest="json_output", action="store_true", help="Run all gates; output JSON")
+    group.add_argument(
+        "--json", dest="json_output", action="store_true", help="Run all gates; output JSON"
+    )
     group.add_argument("--only", metavar="ID", help="Run one gate by ID; exit 2 if unknown")
     group.add_argument("--plan", metavar="PATH", help="Validate a change plan JSON file")
     args = parser.parse_args(argv)
@@ -287,10 +334,22 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         message = f"QE configuration is unavailable or invalid: {exc}"
         if args.json_output:
-            print(json.dumps({"results": [{
-                "id": "qe-config", "blocking": True, "passed": False,
-                "skipped": False, "detail": message, "findings": [message],
-            }]}))
+            print(
+                json.dumps(
+                    {
+                        "results": [
+                            {
+                                "id": "qe-config",
+                                "blocking": True,
+                                "passed": False,
+                                "skipped": False,
+                                "detail": message,
+                                "findings": [message],
+                            }
+                        ]
+                    }
+                )
+            )
         else:
             print(f"[error] {message}", file=sys.stderr)
         return 2
@@ -322,7 +381,9 @@ def main(argv: list[str] | None = None) -> int:
         fn = _GATE_REGISTRY.get(gate_id)
         if fn is None:
             if gate_def.get("blocking", False):
-                print(f"[error] blocking gate {gate_id!r} has no registered runner", file=sys.stderr)
+                print(
+                    f"[error] blocking gate {gate_id!r} has no registered runner", file=sys.stderr
+                )
                 return 1
             print(f"[skip] non-blocking gate {gate_id!r} has no runner")
             return 0
@@ -347,14 +408,16 @@ def main(argv: list[str] | None = None) -> int:
         fn = _GATE_REGISTRY.get(gid)
         blocking = gate_def.get("blocking", False)
         if fn is None:
-            results.append({
-                "id": gid,
-                "blocking": blocking,
-                "passed": not blocking,
-                "skipped": True,
-                "detail": "no runner registered",
-                "findings": [] if not blocking else [f"blocking gate {gid!r} has no runner"],
-            })
+            results.append(
+                {
+                    "id": gid,
+                    "blocking": blocking,
+                    "passed": not blocking,
+                    "skipped": True,
+                    "detail": "no runner registered",
+                    "findings": [] if not blocking else [f"blocking gate {gid!r} has no runner"],
+                }
+            )
             continue
         try:
             gr = fn(config)
@@ -365,19 +428,22 @@ def main(argv: list[str] | None = None) -> int:
                 findings=[f"gate runner raised {type(exc).__name__}: {exc}"],
                 detail="gate runner failed",
             )
-        results.append({
-            "id": gid,
-            "blocking": blocking,
-            "passed": gr.passed,
-            "skipped": False,
-            "detail": gr.detail,
-            "findings": gr.findings,
-        })
+        results.append(
+            {
+                "id": gid,
+                "blocking": blocking,
+                "passed": gr.passed,
+                "skipped": False,
+                "detail": gr.detail,
+                "findings": gr.findings,
+            }
+        )
 
     payload = {"results": results}
     if args.json_output:
         print(json.dumps(payload, indent=2))
     return 1 if any(r["blocking"] and not r["passed"] for r in results) else 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
