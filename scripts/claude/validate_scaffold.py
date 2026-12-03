@@ -389,7 +389,7 @@ class ScaffoldValidator:
                 if candidate_schema is None:
                     continue
                 try:
-                    validator_class = jsonschema.validators.validator_for(candidate_schema)
+                    validator_class: Any = jsonschema.validators.validator_for(candidate_schema)
                     validator_class.check_schema(candidate_schema)
                     if candidate is not None:
                         errors = sorted(
