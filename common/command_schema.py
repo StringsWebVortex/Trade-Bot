@@ -528,8 +528,6 @@ def is_ci_log_access(command: str) -> bool:
     Only the exact report-only prfail command is exempt; all other CI-log
     routes remain blocked.
     """
-    if is_exact_patch_apply_command(command):
-        return False
     if any(rx.search(command) for rx in _CI_HARD_DENY_RE):
         return True
     if any(rx.fullmatch(command.strip()) for rx in _CI_COMMENT_RE):
