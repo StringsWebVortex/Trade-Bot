@@ -46,7 +46,7 @@ def load_hook():
     tests/test_suite_speed_budget.py holds the suite to a ratcheted
     subprocess budget, so this module imports the hook and calls main()
     rather than spawning an interpreter per decision. The decision path is
-    identical: main() reads stdin, emits JSON on stdout and raises SystemExit.
+    identical: main() reads stdin and emits JSON on stdout.
     """
     spec = importlib.util.spec_from_file_location("pre_tool_use_under_test", HOOK)
     module = importlib.util.module_from_spec(spec)
@@ -65,11 +65,9 @@ def decide(tool: str, tool_input: dict) -> dict:
     sys.stdin = io.StringIO(payload)
     try:
         with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(io.StringIO()):
-            with pytest.raises(SystemExit) as exit_info:
-                HOOK_MODULE.main()
+            HOOK_MODULE.main()
     finally:
         sys.stdin = stdin
-    assert exit_info.value.code == 0
     return json.loads(captured.getvalue())["hookSpecificOutput"]
 
 
