@@ -7,6 +7,7 @@ Decides:
   - REG-0021 — The collector correlates the exact open PR head before publishing
   - REG-0023 — A failure line is copied exactly, so the location it names is kept
   - REG-0024 — Agent diagnostic retrieval is one canonical command; local checks stay disabled
+  - GOV-068 — CI report reads are filtered and bound to the exact pull-request head
 """
 
 from __future__ import annotations
