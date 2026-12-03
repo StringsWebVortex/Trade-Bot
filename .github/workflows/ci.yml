@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:
@@ -34,11 +34,11 @@ jobs:
           cache-dependency-glob: |
             requirements.txt
             requirements-dev.txt
+            requirements-torch.txt
       - name: Install project and development dependencies
         run: |
-          uv pip install --system --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0"
-          uv pip install --system -r requirements.txt -r requirements-dev.txt
-          uv pip install --system -e .
+          uv pip install --system -r requirements-torch.txt
+          uv pip install --system -r requirements.txt -r requirements-dev.txt -e .
       - name: Ruff lint
         run: ruff check . --output-format=concise
       - name: Ruff format
@@ -56,6 +56,8 @@ jobs:
     name: Python tests (shard ${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # The QE change-plan gate computes origin/<base>...HEAD. A shallow merge
+    # checkout can omit the merge base even after fetching the base tip.
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +85,13 @@ jobs:
       PYTHONASYNCIODEBUG: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Fetch PR base for quality change-plan diff
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
@@ -92,11 +101,11 @@ jobs:
           cache-dependency-glob: |
             requirements.txt
             requirements-dev.txt
+            requirements-torch.txt
       - name: Install project and test dependencies
         run: |
-          uv pip install --system --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0"
-          uv pip install --system -r requirements.txt -r requirements-dev.txt
-          uv pip install --system -e .
+          uv pip install --system -r requirements-torch.txt
+          uv pip install --system -r requirements.txt -r requirements-dev.txt -e .
       - name: Run tests (sharded)
         run: |
           pytest -q \
