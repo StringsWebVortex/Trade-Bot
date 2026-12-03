@@ -27,7 +27,7 @@ def _extract_compact_context(error: str) -> str:
 def transform(payload: dict) -> dict:
     error = payload.get("error", "")
     context = _extract_compact_context(error)
-    return {"hookSpecificOutput": {"additionalContext": context}}
+    return {"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": context}}
 
 
 if __name__ == "__main__":
