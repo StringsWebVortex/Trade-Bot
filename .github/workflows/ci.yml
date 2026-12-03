@@ -38,7 +38,7 @@ jobs:
       - name: Install project and development dependencies
         run: |
           uv pip install --system -r requirements-torch.txt
-          uv pip install --system -r requirements.txt -r requirements-dev.txt
+          uv pip install --system -r requirements.txt -r requirements-dev.txt -e .
       - name: Ruff lint
         run: ruff check . --output-format=concise
       - name: Ruff format
@@ -105,7 +105,7 @@ jobs:
       - name: Install project and test dependencies
         run: |
           uv pip install --system -r requirements-torch.txt
-          uv pip install --system -r requirements.txt -r requirements-dev.txt
+          uv pip install --system -r requirements.txt -r requirements-dev.txt -e .
       - name: Run tests (sharded)
         run: |
           pytest -q \
