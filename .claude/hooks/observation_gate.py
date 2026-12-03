@@ -293,9 +293,18 @@ def _bounded_github_read(event: dict, response: Any) -> dict:
     tool_input = event.get("tool_input") or {}
     path = tool_input.get("path", "")
     branch = str(tool_input.get("ref") or tool_input.get("branch") or "main")
-    target = {key: tool_input[key] for key in ("tb_lines", "tb_anchor") if key in tool_input}
-    if not target and isinstance(path, str):
-        target = ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets").pop(path, branch) or {}
+    supplied_target = {key: tool_input[key] for key in ("tb_lines", "tb_anchor") if key in tool_input}
+    stored_target = (
+        ghc.ReadTargetStore(ROOT / ".claude" / ".hook-state" / "gh_targets").pop(path, branch)
+        if isinstance(path, str) and path
+        else None
+    )
+    if supplied_target and stored_target and supplied_target != stored_target:
+        return _wrap(
+            [{"type": "text", "text": "bounded GitHub file read withheld: conflicting read targets"}],
+            additional_context="The bounded-read target changed between permission and observation; raw file content was withheld.",
+        )
+    target = supplied_target or stored_target or {}
     body, sha, _encoding = _extract_file_body(response)
     if not isinstance(path, str) or not path or body is None or len(target) != 1:
         return _wrap(
