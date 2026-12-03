@@ -677,9 +677,9 @@ def _rel(path: Path) -> str:
 ARCH_IGNORE_INVALID = "Invalid arch-ignore marker"
 ARCH_IGNORE_REFUSED = "LAW6 findings cannot be suppressed inline"
 _KNOWN_LAWS = {f"LAW{number}" for number in range(1, 14)}
-_ARCH_IGNORE_MARKER = re.compile(r"#\\s*arch-ignore\\b", re.IGNORECASE)
+_ARCH_IGNORE_MARKER = re.compile(r"#\s*arch-ignore\b", re.IGNORECASE)
 _ARCH_IGNORE_SCOPED = re.compile(
-    r"#\\s*arch-ignore\\[([^\\]]*)\\]\\s*:\\s*(.+?)\\s*$", re.IGNORECASE
+    r"#\s*arch-ignore\[([^\]]*)\]\s*:\s*(.+?)\s*$", re.IGNORECASE
 )
 
 
