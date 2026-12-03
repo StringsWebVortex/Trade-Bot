@@ -119,6 +119,11 @@ const handleOf = (container, id) => item(container, id).querySelector('.panel-ti
 
 function position(element) {
   if (!element) return null;
+  const x = Number(element.dataset.wsX);
+  const y = Number(element.dataset.wsY);
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    return [Math.round(x * COL_STEP), Math.round(y * ROW_STEP)];
+  }
   const style = element.style;
   const match = TRANSLATE.exec(style.transform || style.WebkitTransform || '');
   if (match) return [Number(match[1]), Number(match[2])];
