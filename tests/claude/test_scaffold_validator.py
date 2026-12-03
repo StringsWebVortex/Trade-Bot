@@ -227,7 +227,7 @@ def valid_tree(root: Path) -> None:
         write(
             root,
             f".claude/agents/{filename}",
-            "\\n".join(
+            "\n".join(
                 [
                     "---",
                     f"name: {name}",
