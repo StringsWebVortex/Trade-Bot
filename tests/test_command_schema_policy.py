@@ -203,12 +203,24 @@ class TestClassificationEnforcement:
         assert result["attempt_count"] == 0
         assert "confirm_destructive" in result["error"]
 
+    def test_destructive_without_policy_marker_is_refused(self):
+        result = run(
+            {
+                "command": "rm -rf /tmp/should-not-run",
+                "output_policy": {"max_lines": 5},
+                "classification": "destructive",
+                "confirm_destructive": True,
+            }
+        )
+        assert result["attempt_count"] == 0
+        assert "authorization marker" in result["error"]
+
     def test_destructive_with_confirmation_runs_and_never_retries(self, tmp_path):
         victim = tmp_path / "victim"
         victim.write_text("x")
         result = run(
             {
-                "command": f"rm -rf {victim}",
+                "command": f"TB_DESTRUCTIVE_OK=1 rm -rf {victim}",
                 "output_policy": {"max_lines": 5},
                 "classification": "destructive",
                 "confirm_destructive": True,
