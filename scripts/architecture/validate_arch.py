@@ -111,9 +111,7 @@ class ValidationReport:
     component: str
     findings: list[Finding] = field(default_factory=list)
 
-    def apply_baseline(
-        self, fingerprints: set[str], counts: dict[str, int] | None = None
-    ) -> int:
+    def apply_baseline(self, fingerprints: set[str], counts: dict[str, int] | None = None) -> int:
         """Suppress only the accepted number of each fingerprint, when supplied."""
         remaining = dict(counts) if counts is not None else None
         count = 0
@@ -140,11 +138,7 @@ class ValidationReport:
     def fingerprint_counts(self) -> dict[str, int]:
         counts: dict[str, int] = {}
         for finding in self.findings:
-            if (
-                not finding.passed
-                and not finding.suppressed
-                and finding.arch_ignore_reason is None
-            ):
+            if not finding.passed and not finding.suppressed and finding.arch_ignore_reason is None:
                 counts[finding.fingerprint] = counts.get(finding.fingerprint, 0) + 1
         return dict(sorted(counts.items()))
 
@@ -678,9 +672,7 @@ ARCH_IGNORE_INVALID = "Invalid arch-ignore marker"
 ARCH_IGNORE_REFUSED = "LAW6 findings cannot be suppressed inline"
 _KNOWN_LAWS = {f"LAW{number}" for number in range(1, 14)}
 _ARCH_IGNORE_MARKER = re.compile(r"#\s*arch-ignore\b", re.IGNORECASE)
-_ARCH_IGNORE_SCOPED = re.compile(
-    r"#\s*arch-ignore\[([^\]]*)\]\s*:\s*(.+?)\s*$", re.IGNORECASE
-)
+_ARCH_IGNORE_SCOPED = re.compile(r"#\s*arch-ignore\[([^\]]*)\]\s*:\s*(.+?)\s*$", re.IGNORECASE)
 
 
 def _arch_ignore_scope(line: str) -> tuple[frozenset[str], str | None, str | None]:
