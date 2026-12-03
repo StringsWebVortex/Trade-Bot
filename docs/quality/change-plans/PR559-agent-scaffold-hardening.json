@@ -1,5 +1,5 @@
 {
-  "summary": "Complete the GitHub-only agent scaffold and enforce its boundary, evidence, and lifecycle contracts.",
+  "summary": "Complete the PR #559 Claude agent scaffold with repository-scoped GitHub enforcement, bounded and redacted observations, executable command security policy, durable quality evidence, and verified CI diagnostics.",
   "change_class": "tooling",
   "requirements": [
     {
@@ -39,6 +39,11 @@
     },
     {
       "id": "GOV-071",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "SECR-001",
       "new": false,
       "status_after": "verified"
     }
@@ -103,6 +108,21 @@
       "test": "tests/test_agent_reliability_boundary.py",
       "test_type": "unit",
       "decides": "Agent task state and reliability boundaries reject unsafe state transitions and incomplete completion claims."
+    },
+    {
+      "test": "tests/test_command_schema_policy.py",
+      "test_type": "security",
+      "decides": "Secret-bearing command output and destructive execution require the configured runtime policy and redaction."
+    },
+    {
+      "test": "tests/test_phase4_ci_infra_fixes.py",
+      "test_type": "security",
+      "decides": "The declarative command policy patterns reject credential disclosure without blocking safe environment templates."
+    },
+    {
+      "test": "tests/test_ci_diagnostics.py",
+      "test_type": "contract",
+      "decides": "The canonical PR diagnostic route is pinned to the authorized repository and rejects foreign origins."
     }
   ],
   "failure_mode": "An agent can escape repository scope, read unbounded tool output, mutate policy files, lose task state, or claim completion without verifiable evidence.",
