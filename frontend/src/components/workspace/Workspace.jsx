@@ -107,6 +107,10 @@ export function Workspace({ specs, layout, onChange, renderPanel, viewportRef })
             <div
               key={item.i}
               data-ws-id={item.i}
+              data-ws-x={item.x}
+              data-ws-y={item.y}
+              data-ws-w={item.w}
+              data-ws-h={item.h}
               className={`ws-item${maximized === item.i ? ' ws-maximized' : ''}`}
             >
               {renderPanel(item.i)}
