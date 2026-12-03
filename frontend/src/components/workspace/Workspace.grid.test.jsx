@@ -44,7 +44,7 @@ const SPECS = [
 const COL_STEP = 50.5;
 const ROW_STEP = 32;
 
-const TRANSLATE = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/;
+const TRANSLATE = /translate(?:3d)?\((-?[\d.]+)px,\s*(-?[\d.]+)px(?:,\s*-?[\d.]+(?:px)?)?\)/;
 const parentDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent');
 const rectDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
 
