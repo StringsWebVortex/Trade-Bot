@@ -1608,7 +1608,6 @@ def main() -> None:
         if not args.baseline.exists():
             print(f"ERROR: Baseline not found: {args.baseline}", file=sys.stderr)
             sys.exit(2)
-        known: set[str] = set()
         try:
             data = json.loads(args.baseline.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
