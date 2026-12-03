@@ -63,6 +63,7 @@
     "scripts/arch_gate.sh",
     "scripts/architecture",
     "scripts/ci_diagnostics.py",
+    "scripts/codex_setup.sh",
     "scripts/ci_verdict.py",
     "scripts/claude",
     "scripts/local_checks.py",
