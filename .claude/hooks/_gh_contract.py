@@ -1,4 +1,5 @@
 """GitHub route contract — tool inventory, delta patch, write budget, blob store."""
+
 from __future__ import annotations
 
 import hashlib
@@ -7,6 +8,7 @@ import os
 import re
 import tempfile
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -61,10 +63,7 @@ def apply_delta(base: str, patch: str) -> Result:
     if len(blocks) > HARD_MAX_DELTA_BLOCKS:
         return Result(
             ok=False,
-            reason=(
-                f"at most {HARD_MAX_DELTA_BLOCKS} delta blocks are allowed; "
-                f"got {len(blocks)}"
-            ),
+            reason=(f"at most {HARD_MAX_DELTA_BLOCKS} delta blocks are allowed; got {len(blocks)}"),
         )
 
     result = base
@@ -107,41 +106,53 @@ def write_within_budget(before: str, after: str) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------------
-# Blob store
+# Private hook state directories
 # ---------------------------------------------------------------------------
 
 
-def _prepare_private_directory(directory: Path) -> Path:
-    """Create a private state directory without following symlinked path components."""
-    absolute = directory.absolute()
+def _prepare_private_directory(directory: Path) -> None:
+    requested = Path(os.path.abspath(directory))
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if directory.is_symlink() or directory.resolve(strict=True) != absolute:
-        raise ValueError(f"agent state directory must not contain symlinks: {directory}")
-    if not directory.is_dir():
-        raise ValueError(f"agent state path is not a directory: {directory}")
+    try:
+        resolved = directory.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError("hook state directory cannot be resolved") from exc
+    if resolved != requested or not directory.is_dir():
+        raise ValueError("hook state directory must not traverse a symlink")
     directory.chmod(0o700)
-    return directory
+
+
+# ---------------------------------------------------------------------------
+# Blob store
+# ---------------------------------------------------------------------------
 
 
 class BlobStore:
     """Stores fetched file bodies in owner-only, atomic state files."""
 
     def __init__(self, directory: Path) -> None:
-        self._dir = _prepare_private_directory(directory)
+        _prepare_private_directory(directory)
+        self._dir = directory
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
         return self._dir / digest
 
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
-        if not path or not branch or not isinstance(body, str) or not sha:
+        if not path or not branch or not isinstance(body, str) or not isinstance(sha, str):
             raise ValueError("blob cache requires a path, branch, body, and GitHub SHA")
+        if not re.fullmatch(r"[0-9a-f]{40}", sha, re.IGNORECASE):
+            raise ValueError("blob cache requires a full 40-character GitHub blob SHA")
         if len(body.encode("utf-8")) > MAX_CACHED_BODY_BYTES:
             raise ValueError("fetched file exceeds the 2 MB bounded-write cache limit")
         now = time.time()
         for cached in self._dir.iterdir():
             try:
-                if cached.is_file() and not cached.is_symlink() and now - cached.stat().st_mtime > BLOB_TTL_SECONDS:
+                if (
+                    cached.is_file()
+                    and not cached.is_symlink()
+                    and now - cached.stat().st_mtime > BLOB_TTL_SECONDS
+                ):
                     cached.unlink()
             except OSError:
                 continue
@@ -169,7 +180,11 @@ class BlobStore:
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
-        if not isinstance(value, dict) or not isinstance(value.get("body"), str) or not isinstance(value.get("sha"), str):
+        if not isinstance(value, dict) or not isinstance(value.get("body"), str):
+            return None
+        if not isinstance(value.get("sha"), str) or not re.fullmatch(
+            r"[0-9a-f]{40}", value["sha"], re.IGNORECASE
+        ):
             return None
         if len(value["body"].encode("utf-8")) > MAX_CACHED_BODY_BYTES:
             return None
@@ -180,12 +195,8 @@ class ReadTargetStore:
     """One-shot store for private bounded-read targets removed before MCP dispatch."""
 
     def __init__(self, directory: Path) -> None:
+        _prepare_private_directory(directory)
         self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            self._dir.chmod(0o700)
-        except OSError:
-            pass
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
@@ -219,16 +230,15 @@ class ReadTargetStore:
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             value = None
-        try:
+        with suppress(OSError):
             key.unlink()
-        except OSError:
-            pass
         return value if isinstance(value, dict) else None
 
 
 # ---------------------------------------------------------------------------
 # Read target validation and slicer
 # ---------------------------------------------------------------------------
+
 
 def validate_read_target(target: dict) -> str:
     if not isinstance(target, dict) or len(target) != 1:
@@ -245,11 +255,16 @@ def validate_read_target(target: dict) -> str:
         return ""
     if "tb_anchor" in target:
         anchor = target["tb_anchor"]
-        if not isinstance(anchor, str) or not anchor.strip() or len(anchor) > 256 or "\n" in anchor or "\r" in anchor:
+        if (
+            not isinstance(anchor, str)
+            or not anchor.strip()
+            or len(anchor) > 256
+            or "\n" in anchor
+            or "\r" in anchor
+        ):
             return "tb_anchor must be a non-empty, single-line string of at most 256 characters"
         return ""
     return "unrecognized bounded-read target"
-
 
 
 def slice_to_target(body: str, target: dict) -> tuple[str, str]:
@@ -299,7 +314,7 @@ def slice_to_target(body: str, target: dict) -> tuple[str, str]:
 
 _CI_URL_RE = re.compile(
     r"(?:api\.github\.com|github\.com/)[^#\s]*"
-    r"(?:/actions/|/check-runs?|/check-suites?|/statuses/|/artifacts|/workflow_runs)",
+    r"(?:/actions/|/check-runs?|/check-suites?|/statuses/|/commits/[^/]+/status(?:es)?(?:$|[/?])|/artifacts|/workflow_runs)",
     re.IGNORECASE,
 )
 _PR_NUMBER_RE = re.compile(r"/pulls?/(\d+)")
