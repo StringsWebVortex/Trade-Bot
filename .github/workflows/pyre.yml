@@ -33,7 +33,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-pyre.txt
 
-      - name: Install Pyre and project/test dependencies
+      - name: Install Pyre and agent-scaffold dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install pyre-check
