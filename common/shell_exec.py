@@ -42,7 +42,6 @@ from common.command_schema import (
     build_env,
     classify,
     is_ci_log_access,
-    is_exact_patch_apply_command,
     is_local_check_execution,
     rank,
     redact,
@@ -335,23 +334,21 @@ def run(declaration: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
 
     cmd: str = declaration["command"]
     policy: dict = declaration["output_policy"]
-    exact_patch_apply = is_exact_patch_apply_command(cmd)
-
     # ---- effect-class contract (schema 1.1.0) --------------------------
     # A declaration that under-states its effect is a hard error, not a
     # warning: the whole point of declaring is that the declaration, not the
     # shell string, is what a reviewer and the PreToolUse hook read.
     declared: str = declaration.get("classification", "read_only")
-    detected: str = "mutating" if exact_patch_apply else classify(cmd)
+    detected: str = classify(cmd)
 
     # ---- CI observability contract -------------------------------------
     # Ahead of every output control, because this is not an output-size
     # question. No line bound, filter or redaction makes reading a CI log
     # allowed: the finalized filtered Check Run report is the only permitted channel. Refused here as well as in the PreToolUse
     # hook so that routing a command through this module is not a way around that rule.
-    if not exact_patch_apply and is_ci_log_access(cmd):
+    if is_ci_log_access(cmd):
         return _refused(cmd, declared, CI_LOG_REFUSAL)
-    if not exact_patch_apply and is_local_check_execution(cmd):
+    if is_local_check_execution(cmd):
         return _refused(cmd, declared, LOCAL_CHECK_REFUSAL)
     if rank(detected) > rank(declared):
         return _refused(
