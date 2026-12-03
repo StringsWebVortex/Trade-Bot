@@ -8,7 +8,7 @@ Decides: SEC-1233
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -347,7 +347,7 @@ def test_quarantine_uses_a_collision_suffix(monkeypatch, tmp_path):
     class FixedDatetime:
         @staticmethod
         def now(tz):
-            return datetime(2026, 12, 3, 12, 0, 0, 123456, tzinfo=timezone.utc)
+            return datetime(2026, 12, 3, 12, 0, 0, 123456, tzinfo=UTC)
 
     monkeypatch.setattr(reliability, "datetime", FixedDatetime)
     reliability._quarantine(path)
