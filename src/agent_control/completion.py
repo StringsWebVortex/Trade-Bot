@@ -31,7 +31,14 @@ from src.agent_control.model import (
 from src.agent_control.reliability import ci_is_green
 from src.agent_control.reliability import gate as reliability_gate
 
-_ORDER = tuple(DeliverableState)
+_ORDER = (
+    DeliverableState.REQUESTED,
+    DeliverableState.IMPLEMENTED,
+    DeliverableState.VERIFIED,
+    DeliverableState.COMMITTED,
+    DeliverableState.PUSHED,
+    DeliverableState.DELIVERED,
+)
 _VALIDATION_KINDS = (EvidenceKind.COMMAND, EvidenceKind.CI_NOTICE)
 
 
