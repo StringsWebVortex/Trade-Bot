@@ -27,8 +27,8 @@ from unittest.mock import patch
 
 import pytest
 
-from common.command_schema import COMMAND_EXEC_SCHEMA
 import common.shell_exec as shell_exec
+from common.command_schema import COMMAND_EXEC_SCHEMA
 from common.shell_exec import __file__ as _shell_exec_file
 from common.shell_exec import (
     _cap,
