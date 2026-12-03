@@ -161,7 +161,7 @@ def _secret_echo_violation(command: str) -> str:
             raise ValueError("secret_echo policy must contain non-empty regex patterns")
         compiled = [re.compile(pattern, re.IGNORECASE) for pattern in patterns]
     except re.error as exc:
-        return f"secret-echo policy contains an invalid regex; command refused (re.error: {exc})"
+        return f"secret-echo policy unavailable or invalid; invalid regex (re.error: {exc}); command refused"
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         return f"secret-echo policy unavailable or invalid; command refused ({type(exc).__name__})"
     if any(pattern.search(command) for pattern in compiled):
