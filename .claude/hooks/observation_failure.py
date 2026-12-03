@@ -1,36 +1,69 @@
-"""PostToolUseFailure hook: adds compact error context without replacing the native failure."""
+"""PostToolUseFailure hook: bounded, redacted context without replacing native failure."""
+
 from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+try:
+    from common.command_schema import redact
+except Exception:  # Never fall back to exposing an unredacted failure payload.
+    redact = None
 
 _MAX_CONTEXT_LINES = 3
 _MAX_CONTEXT_CHARS = 1200
-_ERROR_KEYWORDS = ("ERROR", "FAIL", "Warning", "Exception", "Traceback", "Error", "Exit code")
+_MAX_INPUT_CHARS = 65536
+_ERROR_KEYWORDS = ("ERROR", "FAIL", "WARNING", "EXCEPTION", "TRACEBACK", "EXIT CODE")
+_WITHHELD = "[failure context withheld: secret-redaction policy unavailable]"
 
 
-def _extract_compact_context(error: str) -> str:
-    lines = error.splitlines()
-    # Find important lines first.
-    important = [line for line in lines if any(kw in line for kw in _ERROR_KEYWORDS)]
-    if important:
-        kept = important[:_MAX_CONTEXT_LINES]
-    else:
-        kept = lines[:_MAX_CONTEXT_LINES]
+def _extract_compact_context(error: object) -> str:
+    if not isinstance(error, str):
+        return "[failure context withheld: invalid error payload]"
+
+    bounded_error = error[:_MAX_INPUT_CHARS]
+    if redact is None:
+        return _WITHHELD
+    try:
+        masked, count = redact(bounded_error)
+    except Exception:
+        return _WITHHELD
+
+    lines = masked.splitlines()
+    important = [
+        line for line in lines if any(keyword in line.upper() for keyword in _ERROR_KEYWORDS)
+    ]
+    kept = (important or lines)[:_MAX_CONTEXT_LINES]
     context = "\n".join(kept)
-    if len(context) > _MAX_CONTEXT_CHARS:
-        context = context[:_MAX_CONTEXT_CHARS]
+    if len(error) > _MAX_INPUT_CHARS:
+        context += "\n[failure context truncated before processing]"
+    if count:
+        context += f"\n[failure context redacted: {count} secret value(s) masked]"
     context += "\n[native failure record cannot be replaced — compact context only]"
-    return context
+    return context[:_MAX_CONTEXT_CHARS]
 
 
-def transform(payload: dict) -> dict:
-    error = payload.get("error", "")
+def transform(payload: object) -> dict:
+    if not isinstance(payload, dict):
+        error: object = None
+    else:
+        error = payload.get("error", "")
     context = _extract_compact_context(error)
-    return {"hookSpecificOutput": {"additionalContext": context}}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUseFailure",
+            "additionalContext": context,
+        }
+    }
 
 
 if __name__ == "__main__":
-    payload = json.loads(sys.stdin.read())
-    result = transform(payload)
-    print(json.dumps(result))
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+    except (json.JSONDecodeError, ValueError):
+        payload = None
+    print(json.dumps(transform(payload)))
