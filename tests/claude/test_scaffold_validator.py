@@ -90,7 +90,7 @@ def valid_tree(root: Path) -> None:
                         ],
                     },
                     {
-                        "matcher": "Write|Edit|mcp__github__create_or_update_file",
+                        "matcher": "mcp__github__create_or_update_file",
                         "hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/quality_gate.py'}],
                     },
                 ],
