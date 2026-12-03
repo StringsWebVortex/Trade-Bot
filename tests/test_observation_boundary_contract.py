@@ -342,6 +342,14 @@ def test_observation_char_limits_match_the_configured_hard_ceilings():
     assert gate._MAX_SEARCH_CHARS == min(limits["max_search_chars"], 6000)
 
 
+def test_invalid_observation_limit_values_fall_back_to_safe_hard_caps():
+    gate = load_module(GATE, "observation_boundary_invalid_limits")
+    assert gate._bounded_limit("max_success_chars", 6000, 6000) == 6000
+    gate._LIMITS = {"max_success_chars": "unbounded", "max_source_lines": 0}
+    assert gate._bounded_limit("max_success_chars", 6000, 6000) == 6000
+    assert gate._bounded_limit("max_source_lines", 80, 80) == 80
+
+
 def test_generic_tool_observation_is_capped_by_success_char_limit():
     gate = load_module(GATE, "observation_boundary_success_char_limit")
     result = gate.transform(
