@@ -19,6 +19,14 @@
     {
       "import_root": ".",
       "source": "scripts/architecture"
+    },
+    {
+      "import_root": ".claude/hooks",
+      "source": ".claude/hooks"
+    },
+    {
+      "import_root": ".claude/skills/quality-engineering/scripts",
+      "source": ".claude/skills/quality-engineering/scripts"
     }
   ],
   "search_path": [
