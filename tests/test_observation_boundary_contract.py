@@ -318,6 +318,21 @@ def test_config_carries_single_universal_policy():
     assert config["github_only_route"]["repository"] == "StringsWebVortex/Trade-Bot"
 
 
+def test_github_code_search_observation_caps_nested_result_lists():
+    gate = load_module(GATE, "observation_boundary_github_search_cap")
+    response = {
+        "total_count": 55,
+        "results": [{"path": f"src/module_{index}.py"} for index in range(55)],
+    }
+    result = gate.transform(
+        {"tool_name": "mcp__github__search_code", "tool_input": {}, "tool_response": response}
+    )["hookSpecificOutput"]
+    updated = result["updatedToolOutput"]
+    assert updated["total_count"] == 55
+    assert len(updated["results"]) == gate._MAX_SEARCH_ITEMS
+    assert "Additional results" in result["additionalContext"]
+
+
 def test_failure_hook_emits_supported_post_tool_use_failure_output():
     failure = load_module(FAILURE, "observation_failure_contract")
     result = failure.transform({"error": "Exit code 1\\nError: missing module"})
