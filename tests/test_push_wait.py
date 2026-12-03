@@ -321,6 +321,7 @@ def test_the_hook_runs_push_wait_only_after_the_push_committed() -> None:
     text = hook.read_text(encoding="utf-8")
     assert '[ "$1" = committed ] || exit 0' in text
     assert 'scripts/push_wait.py" "$@"' in text
+    installer = (ROOT / "scripts" / "install_push_wait_hook.sh").read_text(encoding="utf-8")
     assert 'chmod +x "$target"' in installer
     assert "refusing:" in installer and "git rev-parse --git-path hooks" in installer
 
