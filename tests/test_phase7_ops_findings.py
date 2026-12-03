@@ -53,6 +53,7 @@ def _cpu_manifest_torch_spec() -> str:
         ".github/workflows/rag-ingest.yml",
         ".github/workflows/nightly-quality.yml",
         "Dockerfile",
+        "scripts/codex_setup.sh",
     ],
 )
 def test_cpu_torch_prepass_matches_requirements_spec(path: str) -> None:
