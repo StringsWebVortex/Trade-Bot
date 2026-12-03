@@ -5,11 +5,11 @@ Agents: grep section headers or read by line range; never read the whole file.
 
 ## Status
 
-- Generated: 2026-12-02T23:10:00Z
-- Branch: codex/pr559-agent-scaffold-hardening
-- Commit: c2305900
+- Generated: 2026-11-19T21:10:57Z
+- Branch: claude/project-thread-96rsrm
+- Commit: 7e52d0f
 - Deep reference: `codebase-analysis-docs/CODEBASE_KNOWLEDGE.md` (manual, architecture-level)
-- File inventory: `codebase-analysis-docs/FILE_INDEX.md` (tracked-path inventory)
+- File inventory: `codebase-analysis-docs/FILE_INDEX.md` (SHA8, 1315 tracked paths)
 - API detail: `codebase-analysis-docs/API_REFERENCE.md`
 - Chunk ranges: `codebase-analysis-docs/CHUNK_INDEX.md`
 
@@ -466,10 +466,47 @@ TODO/FIXME/HACK/XXX markers — file:line + text
 Files with NotImplemented raises, pass-only function bodies, or stub markers
 
 
-## CI Verification
+## Known Failures
 
-This navigation index does not cache test or workflow verdicts. Use the bounded
-PR report for the current head; never infer current CI status from old audit logs.
+### Pre-existing failures (from PHASE_2_SOURCE_AUDIT.md — rerun audit.sh for current state)
+
+- `DataQualityGate` has explicit staleness and quality checks; freshness budgets are a declared type, not inferred from a timestamp alone. Exact provider failure semantics remain caller-specific; do not generalize all provider failures to fail-open.
+- Training/inference feature alignment and no-lookahead are separately covered by model tests and registry entries. This source audit did not execute the tests or establish model quality in a live environment.
+
+--
+**Finding:** the online learner is wired, not merely imported. The orchestrator attempts one `OnlineTrainer` per active timeframe and injects it into that timeframe's `SignalEngine`; initialization failure degrades the optional component rather than preventing the core direction/meta engine from starting. Each feature-matrix tick calls `_learn_online`; the function only learns a new resolved label once per bar timestamp and catches failures best-effort. The batch direction probability is retained by bar for online meta training; online blending is applied to direction before downstream gates and to meta probability after meta prediction. Shutdown attempts to persist each learner.  
+**Limit:** source wiring does not prove every learner initializes, warms up, or contributes nonzero blend weight in a particular deployment. The online component is optional and the orchestrator reports its absence as degradation.
+
+--
+- The gate sequence is ordered and returns on the first failed gate. The capital-preservation floor is an explicit veto; non-finite notional/capital is rejected before percentage comparison; disabled trading mode and maximum-notional checks have dedicated requirements/tests.
+- Position sizing and advisory reductions are not substitutes for authoritative gates. Do not reorder gates, treat a veto as a soft penalty, or infer that a successful sizing calculation alone authorizes an order.
+- This audit verified source/test declarations, not the current live configuration or the numerical performance of the risk model.
+--
+**Finding:** both backends implement a shared logical contract, but physical schemas are not byte-identical: SQLite uses `INTEGER/REAL` and its own migration runner; Timescale uses `BIGINT/DOUBLE PRECISION/TIMESTAMPTZ` and a separate schema-version table. SQLite's base `trades` DDL intentionally omits columns added by later migrations to avoid duplicate-column failures on fresh databases; the Timescale DDL may declare the resulting columns directly.  
+**Limit:** this source pass did not run both backends or exhaustively compare every query, index, constraint, and migration. Claim logical intent, not complete physical parity, until CI-backed contract coverage proves it.
+
+--
+| E-16 | `e16_adversarial.py` — adversarial/manipulation detection | A manipulation veto input to the signal gate; preserve fail-safe semantics |
+| E-17 | `e17_liquidity.py` — liquidity stress | Supplies liquidity stress input to risk quantification |
+| E-18 | `e18_network.py` — network centrality/exchange flows | Requires exchange-flow graph context and should abstain when absent |
+--
+- Each engine call is time-bounded and failures are represented as per-engine failures, then omitted from consensus. The pipeline separately derives risk context from E-11 and E-17 and preserves the E-16 manipulation-veto role. Engine failures must not be misdescribed as universally harmless: a missing engine can remove a required signal/veto and downstream risk gates must remain authoritative.
+- The legacy integration audit is a historical change record with its own `main`/PR baseline, not a current snapshot of this branch. Use current source/tests for present behavior.
+
+--
+- At original knowledge-pack generation from baseline `9128e3d...`, static revalidation found 1,243 FILE_INDEX rows / 1,193 unique tracked paths with zero missing paths or hash/line-count mismatches; 47 distinct source paths and 1,823 anchors in `CHUNK_INDEX.md` with zero metadata/hash/range issues; 19 stable source anchors in `CODEBASE_KNOWLEDGE.md` with zero hash/range issues; and 68 API decorator routes matching source inspection. These are historical point-in-time results, not current checker output or semantic-completeness proof. FILE_INDEX has since been refreshed against the current PR worktree, including the new index tool and CI workflow changes. The first compact CI notice exposed stale CHUNK_INDEX hashes for `.github/workflows/ci.yml` after the new steps were added; its hash, total line count, and slice ranges have now been updated to the current 402-line file. The checker has not yet returned a fresh verdict on that correction.
+- The current source snapshot is recorded as commit `9128e3d...`; source changes after this audit require revalidation of affected hashes/ranges.
+- Five Mermaid `.mmd` source files exist. `mmdc`/Mermaid CLI is not installed in the observed local environment. A pinned Mermaid CLI render step has now been added to the existing CI lint/governance job, but rendering remains **unverified until GitHub Actions reports its result**.
+--
+- `src/models/horizon_learning.py`: schema migration now delegates missing-column additions to `_ensure_column`. It suppresses only SQLite duplicate-column errors that a fresh `PRAGMA table_info` confirms were resolved by a concurrent process; unrelated operational errors are re-raised. `tests/test_horizon_mlp.py` adds a simulated migration race. The test was not executed here.
+- `src/workers/orchestrator.py`: worker SIGTERM now raises `SystemExit(0)` through `_handle_worker_sigterm` instead of calling the site-dependent `exit()` helper. `tests/test_workers_orchestrator.py` adds a direct handler contract assertion. The test was not executed here.
+
+### Documented pre-existing failures (CLAUDE.md)
+
+- mypy: "Duplicate module named 'agent_control'" — `tests/agent_control/__init__.py` vs `scripts/agent_control.py`
+- pytest collection: `.claude/hooks/pre_tool_use.py` and `_gh_contract.py` missing
+- frontend: `Workspace.grid.test.jsx` assertion failures
+- CI gates: pyre, Security/SUP gates, CodeQL gate fail on main
 
 ## Navigation
 
