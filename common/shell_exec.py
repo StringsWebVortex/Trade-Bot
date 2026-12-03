@@ -36,8 +36,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-COMMAND_POLICY_PATH = Path(__file__).resolve().parents[1] / "config" / "command_policy.json"
-
 from common.command_schema import (
     CI_LOG_REFUSAL,
     COMMAND_EXEC_SCHEMA,
@@ -49,6 +47,8 @@ from common.command_schema import (
     rank,
     redact,
 )
+
+COMMAND_POLICY_PATH = Path(__file__).resolve().parents[1] / "config" / "command_policy.json"
 
 # ---------------------------------------------------------------------------
 # Validation — jsonschema preferred, lightweight fallback if absent
