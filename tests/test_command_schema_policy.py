@@ -17,6 +17,8 @@ import os
 import jsonschema
 import pytest
 
+import common.shell_exec as shell_exec
+
 from common.command_schema import (
     COMMAND_EXEC_SCHEMA,
     ENV_MINIMAL_BASE,
@@ -26,7 +28,6 @@ from common.command_schema import (
     rank,
     redact,
 )
-import common.shell_exec as shell_exec
 from common.shell_exec import run
 
 
