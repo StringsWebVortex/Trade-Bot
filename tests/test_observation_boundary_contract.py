@@ -20,6 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PRE = ROOT / ".claude" / "hooks" / "pre_tool_use.py"
 GATE = ROOT / ".claude" / "hooks" / "observation_gate.py"
+OBSERVATION = GATE
 FAILURE = ROOT / ".claude" / "hooks" / "observation_failure.py"
 CONFIG = ROOT / "config" / "observation_boundary.json"
 SETTINGS = ROOT / ".claude" / "settings.json"
