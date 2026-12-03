@@ -158,3 +158,21 @@ def test_two_branches_adding_entries_change_disjoint_paths(
     assert written == ["GOV-900.json", "GOV-901.json"]
     loaded = load_registry(path=base, root=REPO)
     assert "GOV-900" in loaded and "GOV-901" in loaded
+
+
+def test_overlay_directory_symlink_is_refused(base: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    base.with_suffix(".d").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(RegistryError, match="must not be a symlink"):
+        load_registry(path=base, root=REPO)
+
+
+def test_overlay_file_symlink_is_refused(base: Path, tmp_path: Path) -> None:
+    overlay = base.with_suffix(".d")
+    overlay.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text(json.dumps(_entry("GOV-900")), encoding="utf-8")
+    (overlay / "GOV-900.json").symlink_to(outside)
+    with pytest.raises(RegistryError, match="must not be a symlink"):
+        load_registry(path=base, root=REPO)
