@@ -444,7 +444,9 @@ class TestFilesystemHonesty:
 
     def test_dataclass_shape_error_is_rethrown_after_schema_check(self, tmp_path, monkeypatch):
         path = write_registry(tmp_path, [{}])
-        monkeypatch.setattr(registry_module, "_validate_against_schema", lambda raw, schema_path=None: None)
+        monkeypatch.setattr(
+            registry_module, "_validate_against_schema", lambda raw, schema_path=None: None
+        )
         with pytest.raises(KeyError, match="id"):
             load_registry(path=path, root=tmp_path)
 
