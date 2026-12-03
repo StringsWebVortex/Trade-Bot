@@ -181,7 +181,7 @@ def _get_ci_verdict(hint: int | None = None) -> str:
 
         if not ci_verdict.has_credentials():
             return ""
-        return ci_verdict.verdict(hint=hint)
+        return ci_verdict.verdict(hint)
     except Exception as exc:
         return f"ci verdict unavailable: {exc}"
 
