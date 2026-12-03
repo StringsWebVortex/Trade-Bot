@@ -189,6 +189,12 @@ class ScaffoldValidator:
             ):
                 self.error(f".claude/settings.json:hooks.{event}", "universal observation/enforcement matcher '*' is required")
         post_entries = hooks.get("PostToolUse", [])
+        if any(
+            isinstance(entry, dict)
+            and re.search(r"(?:^|\\|)(?:Write|Edit|MultiEdit)(?:\\||$)", str(entry.get("matcher", "")))
+            for entry in post_entries
+        ):
+            self.error(".claude/settings.json:hooks.PostToolUse", "native edit hooks are not part of the GitHub-only agent route")
         if not any(
             isinstance(entry, dict)
             and "mcp__github__create_or_update_file" in str(entry.get("matcher", ""))
