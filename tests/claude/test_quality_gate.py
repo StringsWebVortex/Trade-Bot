@@ -24,6 +24,8 @@ def _run(payload, monkeypatch, capsys):
         {"commit": {"sha": "a" * 40}},
         {"result": {"commit": {"sha": "a" * 40}}},
         json.dumps({"commit": {"sha": "a" * 40}}),
+        {"structuredContent": {"commit": {"sha": "a" * 40}}},
+        {"content": [{"type": "text", "text": json.dumps({"commit": {"sha": "a" * 40}})}]},
     ],
 )
 def test_remote_github_write_reports_branch_and_commit_without_local_checks(
