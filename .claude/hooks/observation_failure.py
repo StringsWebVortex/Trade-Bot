@@ -35,8 +35,7 @@ def _extract_compact_context(error: object) -> str:
 
     lines = masked.splitlines()
     important = [
-        line for line in lines
-        if any(keyword in line.upper() for keyword in _ERROR_KEYWORDS)
+        line for line in lines if any(keyword in line.upper() for keyword in _ERROR_KEYWORDS)
     ]
     kept = (important or lines)[:_MAX_CONTEXT_LINES]
     context = "\n".join(kept)
