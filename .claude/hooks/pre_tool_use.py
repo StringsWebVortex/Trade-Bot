@@ -44,9 +44,6 @@ _TAIL_LOG_RE = re.compile(r"\btail\s+-[a-zA-Z]*f\b")
 _CI_TOOL_METHODS = frozenset({"get_status", "get_check_runs", "list_check_runs"})
 _ALWAYS_CI_TOOLS = frozenset({"get_workflow_run_logs", "list_workflow_run_artifacts"})
 _PR_COMMENT_RE = re.compile(r"/(?:issues|pulls?)/\d+/(?:comments|reviews)", re.IGNORECASE)
-_PATCH_HEADER_RE = re.compile(
-    r"^python3 scripts/apply_ci_patch\.py --pr [1-9][0-9]* --head-sha [0-9a-f]{40} --patch-stdin <<'TB_CI_PATCH'$"
-)
 
 PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
     {
