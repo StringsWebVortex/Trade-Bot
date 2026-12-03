@@ -99,6 +99,7 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "requirements.txt",
         "requirements-dev.txt",
         "requirements-pyre.txt",
+        "requirements-torch.txt",
         ".python-version",
         "config/quality_registry.d",
         "tests/test_ci_diagnostics.py",
