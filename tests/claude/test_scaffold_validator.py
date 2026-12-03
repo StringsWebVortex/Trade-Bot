@@ -288,6 +288,20 @@ def test_missing_required_file_is_reported(tmp_path: Path) -> None:
     )
 
 
+def test_missing_required_agent_role_is_reported(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    (tmp_path / ".claude/agents/test-runner.md").unlink()
+    errors = ScaffoldValidator(tmp_path).validate()
+    assert any("test-runner.md" in item and "required agent role" in item for item in errors)
+
+
+def test_missing_qe_registry_reference_script_is_reported(tmp_path: Path) -> None:
+    valid_tree(tmp_path)
+    (tmp_path / ".claude/skills/quality-engineering/scripts/qe_registry_refs.py").unlink()
+    errors = ScaffoldValidator(tmp_path).validate()
+    assert any("qe_registry_refs.py" in item and "required scaffold file" in item for item in errors)
+
+
 def test_missing_hook_target_is_reported(tmp_path: Path) -> None:
     valid_tree(tmp_path)
     (tmp_path / ".claude/hooks/post_edit_check.sh").unlink()
