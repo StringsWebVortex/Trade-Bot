@@ -369,6 +369,13 @@ class ScaffoldValidator:
             "config/observation_boundary.json",
             ".github/workflows",
             "src/agent_control",
+            "src/quality",
+            ".claude/skills/quality-engineering",
+            "config/quality_registry.d",
+            "tests/agent_control",
+            "tests/quality",
+            "tests/claude",
+            "docs/quality",
         ):
             if required not in paths:
                 self.error(
