@@ -196,11 +196,7 @@ def valid_tree(root: Path) -> None:
         "reviewer",
         "test-runner",
     }
-    read_tools = (
-        "mcp__github__get_file_contents, "
-        "mcp__github__search_code, "
-        "mcp__github__pull_request_read"
-    )
+    read_tools = "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read"
     write_tools = (
         "Bash, mcp__github__get_file_contents, mcp__github__search_code, "
         "mcp__github__pull_request_read, mcp__github__create_or_update_file, "
@@ -307,7 +303,9 @@ def test_missing_qe_registry_reference_script_is_reported(tmp_path: Path) -> Non
     valid_tree(tmp_path)
     (tmp_path / ".claude/skills/quality-engineering/scripts/qe_registry_refs.py").unlink()
     errors = ScaffoldValidator(tmp_path).validate()
-    assert any("qe_registry_refs.py" in item and "required scaffold file" in item for item in errors)
+    assert any(
+        "qe_registry_refs.py" in item and "required scaffold file" in item for item in errors
+    )
 
 
 def test_missing_hook_target_is_reported(tmp_path: Path) -> None:
