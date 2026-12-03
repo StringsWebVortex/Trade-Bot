@@ -62,6 +62,7 @@ def valid_tree(root: Path) -> None:
                     ".claude/settings.json",
                     "config/command_policy.json",
                     "config/observation_boundary.json",
+                    "requirements-torch.txt",
                     ".github/workflows",
                     "src/agent_control",
                     "src/quality",
