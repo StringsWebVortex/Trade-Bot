@@ -1,13 +1,11 @@
 """
 Audit findings OPS-011 and OPS-012: CI installs and scans what it claims to.
 
-OPS-011: ci.yml and the Dockerfile pre-install torch from the CPU index with a
-floor of 2.3 while requirements.txt requires 2.14. The pre-pass exists so that
-requirements.txt finds torch already satisfied; a pre-pass that may resolve an
-older wheel than requirements.txt accepts lets pip fetch torch again from PyPI,
-which is the CUDA-bundling wheel GOV-015/REG-0012 keep out. rag-ingest.yml
-kept the 2.3 floor after #509 aligned the other two, so it is checked here too
-(and nightly-quality.yml, aligned with the rest in Block C).
+OPS-011: ci.yml and the Dockerfile consume requirements-torch.txt for their
+CPU-only pre-install. Its version range must match requirements.txt exactly,
+so the second install cannot fetch the CUDA-bundling PyPI wheel. rag-ingest.yml
+and nightly-quality.yml retain their inline CPU pre-pass and are checked here
+against the same canonical requirements.txt spec.
 
 OPS-012: npm audit passes with a warning when the registry cannot be reached.
 That is deliberate on pull requests, but on the weekly schedule and a manual
@@ -52,6 +50,11 @@ def _requirements_torch_spec() -> str:
 def test_cpu_torch_prepass_matches_requirements_spec(path: str) -> None:
     """REG-1600: every CPU-index pre-pass carries requirements.txt's torch spec."""
     text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
+    if path in {".github/workflows/ci.yml", "Dockerfile"}:
+        assert "-r requirements-torch.txt" in text, f"{path} does not use the shared CPU torch manifest"
+        specs = [_cpu_manifest_torch_spec()]
+        assert set(specs) == {_requirements_torch_spec()}, (path, specs)
+        return
     specs = [s.replace(" ", "") for s in _CPU_PREPASS.findall(text)]
     assert specs, f"{path} has no CPU torch pre-pass"
     assert set(specs) == {_requirements_torch_spec()}, (path, specs)
