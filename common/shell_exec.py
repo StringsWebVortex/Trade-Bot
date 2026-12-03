@@ -134,11 +134,11 @@ def _destructive_policy_violation(command: str) -> str:
         if not section["enabled"]:
             return "destructive command execution is disabled by repository policy"
         marker = section.get("allow_marker")
-        if not isinstance(marker, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]+", marker):
+        if not isinstance(marker, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]+", marker):
             raise ValueError("destructive policy must declare a valid shell assignment marker")
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         return f"destructive policy unavailable or invalid; command refused ({type(exc).__name__})"
-    if not re.match(re.escape(marker) + r"\\s+", command):
+    if not re.match(re.escape(marker) + r"\s+", command):
         return f"destructive command requires the explicit authorization marker {marker!r}"
     return ""
 
