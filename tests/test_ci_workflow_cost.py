@@ -192,7 +192,7 @@ class TestTheExpensiveInstallIsCached:
         """
         PyPI's default torch wheel bundles the CUDA runtime -- gigabytes of
         download for a CPU runner that never executes a line of it. Every
-        workflow that installs torch must name the CPU index first.
+        workflow that installs torch must use the shared CPU-index manifest.
         """
         for path in (PROJECT_ROOT / ".github" / "workflows").glob("*.yml"):
             wf = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -201,8 +201,12 @@ class TestTheExpensiveInstallIsCached:
                 if "torch" not in body:
                     continue
                 assert "-r requirements-torch.txt" in body, f"{path.name}:{job_id}"
-                manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
-                assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
+                manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(
+                    encoding="utf-8"
+                )
+                assert "download.pytorch.org/whl/cpu" in manifest, (
+                    "CPU torch manifest has no CPU index"
+                )
 
     def test_the_container_image_takes_torch_from_the_cpu_index_too(self):
         """
@@ -214,7 +218,9 @@ class TestTheExpensiveInstallIsCached:
         assert installs_requirements, "Dockerfile no longer installs requirements.txt"
 
         manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
-        assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
+        assert "download.pytorch.org/whl/cpu" in manifest, (
+            "CPU torch manifest has no CPU index"
+        )
         prepass = dockerfile.find("-r requirements-torch.txt")
         requirements = dockerfile.find("-r requirements.txt")
         assert prepass != -1 and requirements != -1, "Dockerfile must install both manifests"
