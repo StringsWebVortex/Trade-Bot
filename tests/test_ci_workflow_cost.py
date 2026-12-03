@@ -95,7 +95,12 @@ class TestOnlyTheTestsInstallTheProject:
                     continue
                 for name in names:
                     top = name.split(".")[0]
-                    if top in sys.stdlib_module_names or top in {"src", "scripts", "common", "quality"}:
+                    if top in sys.stdlib_module_names or top in {
+                        "src",
+                        "scripts",
+                        "common",
+                        "quality",
+                    }:
                         continue
                     if top in siblings:
                         continue
