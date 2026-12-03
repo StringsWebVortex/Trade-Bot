@@ -3,6 +3,12 @@
   "name": "quality-engineering",
   "gates": [
     {
+      "id": "gate-change-plans",
+      "why": "Material pull-request changes need a tracked, schema-valid plan so the requirement, decisive tests, failure mode, and rollback remain reviewable and CI-enforced.",
+      "command": ".claude/skills/quality-engineering/scripts/qe_gate.py --only gate-change-plans",
+      "blocking": true
+    },
+    {
       "id": "gate-registry-collision",
       "why": "Two branches that allocate the same requirement ID produce a merge conflict that cannot be auto-resolved; detecting the collision early costs nothing and prevents wasted review cycles.",
       "command": ".claude/skills/quality-engineering/scripts/qe_gate.py --only gate-registry-collision",
