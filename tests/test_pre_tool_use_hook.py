@@ -11,9 +11,11 @@ Decides:
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -24,21 +26,31 @@ HOOK = PROJECT_DIR / ".claude" / "hooks" / "pre_tool_use.py"
 REPO = "StringsWebVortex/Trade-Bot"
 
 
+_SPEC = importlib.util.spec_from_file_location("pre_tool_use_under_test", HOOK)
+assert _SPEC is not None and _SPEC.loader is not None
+HOOK_MODULE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(HOOK_MODULE)
+
+
 def run_hook(payload: str, env_extra: dict | None = None) -> dict:
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(PROJECT_DIR)}
-    env.pop("TB_COMMAND_POLICY", None)
-    env.update(env_extra or {})
-    proc = subprocess.run(
-        [sys.executable, str(HOOK)],
-        input=payload,
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=30,
-        check=False,
-    )
-    assert proc.returncode == 0
-    return json.loads(proc.stdout)["hookSpecificOutput"]
+    previous = {key: os.environ.get(key) for key in ("CLAUDE_PROJECT_DIR", "TB_COMMAND_POLICY")}
+    os.environ["CLAUDE_PROJECT_DIR"] = str(PROJECT_DIR)
+    os.environ.pop("TB_COMMAND_POLICY", None)
+    os.environ.update(env_extra or {})
+    captured = io.StringIO()
+    original_stdin = sys.stdin
+    try:
+        sys.stdin = io.StringIO(payload)
+        with contextlib.redirect_stdout(captured):
+            HOOK_MODULE.main()
+    finally:
+        sys.stdin = original_stdin
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    return json.loads(captured.getvalue())["hookSpecificOutput"]
 
 
 def decide(tool: str, tool_input: dict, env_extra: dict | None = None) -> dict:
