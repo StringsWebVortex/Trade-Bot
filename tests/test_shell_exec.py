@@ -688,7 +688,7 @@ class TestSecretEchoPolicy:
         _write_policy(
             monkeypatch,
             tmp_path,
-            {"secret_echo": {"enabled": True, "patterns": [r"cat\\s+\\.env"]}},
+            {"secret_echo": {"enabled": True, "patterns": [r"cat\s+\.env"]}},
         )
         assert "secret-echo policy refused" in _secret_echo_violation("cat .env")
 
@@ -696,7 +696,7 @@ class TestSecretEchoPolicy:
         _write_policy(
             monkeypatch,
             tmp_path,
-            {"secret_echo": {"enabled": True, "patterns": [r"cat\\s+\\.env"]}},
+            {"secret_echo": {"enabled": True, "patterns": [r"cat\s+\.env"]}},
         )
         assert _secret_echo_violation("echo harmless") == ""
 
