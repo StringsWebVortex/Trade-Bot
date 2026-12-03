@@ -641,7 +641,9 @@ def test_failure_hook_script_loads_repository_redactor_without_pythonpath(tmp_pa
     secret = "ghp_" + "A" * 36
     output = io.StringIO()
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"error": f"Error: failed request {secret}"})))
+    monkeypatch.setattr(
+        sys, "stdin", io.StringIO(json.dumps({"error": f"Error: failed request {secret}"}))
+    )
     monkeypatch.setattr(sys, "stdout", output)
     monkeypatch.setenv("PYTHONPATH", "")
     runpy.run_path(str(FAILURE), run_name="__main__")
