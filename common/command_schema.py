@@ -187,6 +187,10 @@ REDACTION_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"\b(xox[abprs]-[A-Za-z0-9\-]{10,})", "SLACK_TOKEN"),
     (r"\b(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})", "JWT"),
     (r"(mongodb(?:\+srv)?://[^:@/\s]+:)[^@/\s]+(@)", "MONGO_PASSWORD"),
+    (
+        r"((?i:postgres(?:ql)?|mysql|redis|amqps?)://[^:@/\\s]+:)[^@/\\s]+(@)",
+        "DATABASE_URL_PASSWORD",
+    ),
     (r"(https?://[^:@/\s]+:)[^@/\s]+(@)", "URL_PASSWORD"),
     (
         r"(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----)",
