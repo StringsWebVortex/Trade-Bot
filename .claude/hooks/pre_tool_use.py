@@ -457,6 +457,12 @@ def _route_search_code(tool_input: dict) -> dict:
             "permissionDecision": "deny",
             "permissionDecisionReason": "CI data URLs and arbitrary PR-comment reads are denied.",
         }
+    per_page = tool_input.get("perPage", tool_input.get("per_page", 30))
+    if isinstance(per_page, bool) or not isinstance(per_page, int) or not 1 <= per_page <= _MAX_SEARCH_ITEMS:
+        return {
+            "permissionDecision": "deny",
+            "permissionDecisionReason": f"GitHub code search is limited to {_MAX_SEARCH_ITEMS} results per request.",
+        }
     return {"permissionDecision": "allow"}
 
 
