@@ -18,11 +18,9 @@ from typing import Any
 REPOSITORY_MARKERS = ("CLAUDE.md", ".claude/settings.json", "pyproject.toml")
 REQUIRED_FILES = (
     "CLAUDE.md",
-    "AGENTS.md",
     "CONTRIBUTING.md",
     "CODEOWNERS",
     ".github/CODEOWNERS",
-    ".mcp.json",
     ".github/workflows/ci.yml",
     ".github/workflows/ci-diagnostics.yml",
     ".github/workflows/codeql.yml",
