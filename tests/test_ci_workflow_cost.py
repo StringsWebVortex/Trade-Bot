@@ -200,7 +200,11 @@ class TestTheExpensiveInstallIsCached:
                 body = _run_bodies(job)
                 if "torch" not in body:
                     continue
-                assert "download.pytorch.org/whl/cpu" in body, f"{path.name}:{job_id}"
+                if "-r requirements-torch.txt" in body:
+                    manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
+                    assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
+                else:
+                    assert "download.pytorch.org/whl/cpu" in body, f"{path.name}:{job_id}"
 
     def test_the_container_image_takes_torch_from_the_cpu_index_too(self):
         """
@@ -215,12 +219,13 @@ class TestTheExpensiveInstallIsCached:
         installs_requirements = "-r requirements.txt" in dockerfile
         assert installs_requirements, "Dockerfile no longer installs requirements.txt"
 
-        index = dockerfile.find("download.pytorch.org/whl/cpu")
-        assert index != -1, "Dockerfile installs requirements.txt without the CPU torch index"
-        # First, not merely present: a CPU pre-pass after the requirements
-        # install has already paid for the CUDA wheel it was meant to avoid.
-        assert index < dockerfile.find("-r requirements.txt"), (
-            "the CPU torch index must be named before requirements.txt is installed"
+        manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
+        assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
+        prepass = dockerfile.find("-r requirements-torch.txt")
+        requirements = dockerfile.find("-r requirements.txt")
+        assert prepass != -1 and requirements != -1, "Dockerfile must install both manifests"
+        assert prepass < requirements, (
+            "the CPU torch manifest must be installed before requirements.txt"
         )
 
 
