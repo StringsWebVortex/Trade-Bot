@@ -16,13 +16,14 @@ test: without it the skill is advice, and advice is what gets skipped.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -38,7 +39,7 @@ CONFIG_SCHEMA = SKILL / "schemas" / "qe_config.schema.json"
 PLAN_SCHEMA = SKILL / "schemas" / "change_plan.schema.json"
 GATE = SKILL / "scripts" / "qe_gate.py"
 sys.path.insert(0, str(GATE.parent))
-import qe_gate  # noqa: E402
+qe_gate = importlib.import_module("qe_gate")
 SCAFFOLD = SKILL / "scripts" / "qe_new_requirement.py"
 HOOK = REPO / ".claude" / "hooks" / "quality_gate.py"
 SETTINGS = REPO / ".claude" / "settings.json"
@@ -214,9 +215,11 @@ class TestTheGateRunnerWorks:
         assert self._run("--plan", str(path)).returncode == 1
 
     def test_a_plan_with_an_undeclared_test_type_is_refused(self, tmp_path):
-        plan = self._valid_plan()
+        plan = TestStrictChangePlanContract._valid_plan()
         plan["verification"][0]["test_type"] = "governance"
-        result = self._run_plan(tmp_path, plan)
+        path = tmp_path / "plan.json"
+        path.write_text(json.dumps(plan))
+        result = self._run("--plan", str(path))
         assert result.returncode == 1
         assert "undeclared test_type" in (result.stdout + result.stderr)
 
@@ -266,7 +269,9 @@ class TestGateConfigurationAndPlanCoverage:
         plan_dir = tmp_path / "docs/quality/change-plans"
         plan_dir.mkdir(parents=True)
         plan_path = plan_dir / "change.json"
-        plan_path.write_text(json.dumps(TestStrictChangePlanContract._valid_plan()), encoding="utf-8")
+        plan_path.write_text(
+            json.dumps(TestStrictChangePlanContract._valid_plan()), encoding="utf-8"
+        )
         monkeypatch.setattr(qe_gate, "_REPO", tmp_path)
         monkeypatch.setenv("GITHUB_BASE_REF", "main")
         monkeypatch.setattr(
@@ -374,8 +379,7 @@ class TestTheSkillAppliesWithoutBeingInvoked:
             if any("quality_gate.py" in h["command"] for h in group.get("hooks", []))
         ]
         assert matchers, "no matcher for the quality hook"
-        for tool in ("Write", "Edit"):
-            assert any(tool in m for m in matchers), f"{tool} is not matched"
+        assert matchers == ["mcp__github__create_or_update_file"]
 
     def test_the_hook_does_not_run_local_quality_gates(self):
         source = HOOK.read_text(encoding="utf-8")
@@ -411,6 +415,28 @@ class TestTheSkillAppliesWithoutBeingInvoked:
         assert result.returncode == 0
         assert "degraded" in result.stderr
 
+    def test_remote_github_write_emits_ci_verification_context(self):
+        result = subprocess.run(
+            [sys.executable, str(HOOK)],
+            input=json.dumps(
+                {
+                    "tool_name": "mcp__github__create_or_update_file",
+                    "tool_input": {"path": "src/example.py", "branch": "feature/scaffold"},
+                    "tool_response": {"commit": {"sha": "a" * 40}},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            env={**os.environ, "CLAUDE_PROJECT_DIR": str(REPO)},
+        )
+        assert result.returncode == 0
+        payload = json.loads(result.stdout)
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        assert "CI, Security, CodeQL" in context
+        assert "a" * 40 in context
+
     def test_the_contract_is_in_the_always_loaded_instructions(self):
         # CLAUDE.md is read every session without anybody asking for it, which
         # is what makes the pointer to this skill reliable.
@@ -438,12 +464,14 @@ class TestStrictChangePlanContract:
             "summary": "Add a bounded loss guard for each individual symbol.",
             "change_class": "production_behaviour",
             "requirements": [{"id": "RISK-099", "new": True, "status_after": "verified"}],
-            "verification": [{
-                "test": "tests/trading/invariants/test_per_symbol_loss.py",
-                "test_type": "risk",
-                "decides": "A position breaching the per-symbol loss ceiling is refused.",
-                "new": True,
-            }],
+            "verification": [
+                {
+                    "test": "tests/trading/invariants/test_per_symbol_loss.py",
+                    "test_type": "risk",
+                    "decides": "A position breaching the per-symbol loss ceiling is refused.",
+                    "new": True,
+                }
+            ],
             "failure_mode": "One symbol can consume the portfolio loss budget.",
             "blast_radius": "funds",
             "rollback": "Revert the change; no persistent state migration is introduced.",
