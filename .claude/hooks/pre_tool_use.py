@@ -381,7 +381,7 @@ def _route_write(tool_input: dict) -> dict:
         }
     registry_entry_creation = (
         path.startswith("config/quality_registry.d/")
-        and re.fullmatch(r"config/quality_registry\\.d/[A-Z][A-Z0-9]*-[0-9]+\\.json", path)
+        and re.fullmatch(r"config/quality_registry\.d/[A-Z][A-Z0-9]*-[0-9]+\.json", path)
         and not tool_input.get("sha")
     )
     if _path_is_protected(path) and not registry_entry_creation:
