@@ -170,7 +170,9 @@ class TestSecretEchoPolicy:
         assert result["attempt_count"] == 0
         assert "secret-echo policy" in result["error"]
 
-    @pytest.mark.parametrize("command", ["grep -n RISK_ .env.example", "cat .env.example", "head -n 10 .env.sample"])
+    @pytest.mark.parametrize(
+        "command", ["grep -n RISK_ .env.example", "cat .env.example", "head -n 10 .env.sample"]
+    )
     def test_safe_example_env_reads_are_not_refused(self, monkeypatch, command):
         monkeypatch.setattr(shell_exec, "_capture", lambda *args, **kwargs: (0, "safe example"))
         result = run({"command": command, "output_policy": {"max_lines": 5}})
