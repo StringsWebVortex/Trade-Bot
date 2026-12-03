@@ -47,17 +47,17 @@ class Severity(StrEnum):
     def _rank(self) -> int:
         return _SEV_ORDER.index(self.value)
 
-    def __lt__(self, other: Severity) -> bool:
-        return self._rank() < other._rank()
+    def __lt__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() < other._rank()
 
-    def __le__(self, other: Severity) -> bool:
-        return self._rank() <= other._rank()
+    def __le__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() <= other._rank()
 
-    def __gt__(self, other: Severity) -> bool:
-        return self._rank() > other._rank()
+    def __gt__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() > other._rank()
 
-    def __ge__(self, other: Severity) -> bool:
-        return self._rank() >= other._rank()
+    def __ge__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() >= other._rank()
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Severity):
@@ -607,13 +607,13 @@ def code_text(source: str, path: Path) -> str:
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             body = node.body
+            first = body[0] if body else None
             if (
-                body
-                and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant)
-                and isinstance(body[0].value.value, str)
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
             ):
-                doc_lines.update(range(body[0].lineno, (body[0].end_lineno or body[0].lineno) + 1))
+                doc_lines.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
     parts: list[str] = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -1533,6 +1533,7 @@ def main() -> None:
         if not args.baseline.exists():
             print(f"ERROR: Baseline not found: {args.baseline}", file=sys.stderr)
             sys.exit(2)
+        known: set[str] = set()
         try:
             data = json.loads(args.baseline.read_text(encoding="utf-8"))
             known = set(data["fingerprints"])
