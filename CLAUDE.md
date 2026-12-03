@@ -11,7 +11,7 @@ Trade-Bot is a Python 3.11 trading and market-data platform with a React/TypeScr
 - Read source through mcp__github__get_file_contents with exactly one bounded target: tb_lines or tb_anchor. Use mcp__github__search_code for discovery.
 - Write only through mcp__github__create_or_update_file on an explicitly created feature branch from main.
 - pull_request_read is restricted to method get. CI logs, artifacts, raw status APIs, PR comments, review bodies, multi-file pushes, deletes, merges, and unknown MCP tools are denied.
-- Native Read, Write, Edit, Grep, Glob, Web, and arbitrary Bash are denied. The only routine Bash route is ./scripts/prfail --pr <PR_NUMBER>; the separately constrained report-bound CI patcher is available only for approved CI-notice changes.
+- Native Read, Write, Edit, Grep, Glob, Web, and arbitrary Bash are denied. The only Bash route is ./scripts/prfail --pr <PR_NUMBER>; all repository writes use the contracted GitHub MCP routes on a feature branch.
 - Never push directly to main and never merge a PR. All pull requests target main.
 
 ## Verification contract
@@ -47,7 +47,7 @@ Agents must follow their frontmatter tool allowlists. Do not delegate write perm
 ## Architecture and protected policy
 
 - The standalone architecture validator is scripts/architecture/validate_arch.py; scripts/arch_gate.sh is its repository entry point.
-- Treat config/arch_baseline.json, config/command_policy.json, config/observation_boundary.json, .claude/settings.json, .claude/hooks, src/agent_control, common/command_schema.py, and workflow definitions as protected control-plane paths.
+- Treat config/arch_baseline.json, config/command_policy.json, config/observation_boundary.json, .claude/settings.json, .claude/hooks, src/agent_control, common/command_schema.py, dependency manifests (including requirements-torch.txt), scripts/codex_setup.sh, and workflow definitions as protected control-plane paths.
 - Do not weaken a policy, hook, test, baseline, or workflow to make a change pass. Protected-path changes require explicit owner approval.
 - The architecture gate and LAW12 regression tests are required CI checks.
 
