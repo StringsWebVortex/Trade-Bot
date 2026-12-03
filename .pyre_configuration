@@ -22,11 +22,11 @@
     },
     {
       "import_root": ".claude/hooks",
-      "source": ".claude/hooks"
+      "source": "."
     },
     {
       "import_root": ".claude/skills/quality-engineering/scripts",
-      "source": ".claude/skills/quality-engineering/scripts"
+      "source": "."
     }
   ],
   "search_path": [
