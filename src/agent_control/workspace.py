@@ -137,16 +137,17 @@ class Workspace:
 
     @staticmethod
     def _refresh(task: TaskRun, snapshot: GitSnapshot, now: str) -> None:
-        if snapshot.repository_root != task.worktree or snapshot.head_sha is None:
+        head_sha = snapshot.head_sha
+        if snapshot.repository_root != task.worktree or head_sha is None:
             return
-        if snapshot.head_sha == task.current_sha:
+        if head_sha == task.current_sha:
             return
-        task.current_sha = snapshot.head_sha
+        task.current_sha = head_sha
         if task.status is CompletionState.COMPLETE:
             change_status(
                 task,
                 CompletionState.STALE,
-                reason=f"HEAD moved to {snapshot.head_sha[:12]} after completion",
+                reason=f"HEAD moved to {head_sha[:12]} after completion",
                 now=now,
             )
 
@@ -166,12 +167,14 @@ class Workspace:
         moment = _now(now)
         stamp = moment.isoformat()
         snapshot = self.snapshot()
-        if snapshot.branch is None or snapshot.head_sha is None:
+        branch = snapshot.branch
+        head_sha = snapshot.head_sha
+        if branch is None or head_sha is None:
             raise ManifestError("a task needs a branch with at least one commit (not detached)")
-        baseline = baseline_sha or snapshot.head_sha
+        baseline = baseline_sha or head_sha
         if ref_sha(self.runner, baseline) != baseline or not SHA_RE.match(baseline):
             raise ManifestError(f"baseline {baseline!r} is not a full commit SHA here")
-        if not is_ancestor(self.runner, baseline, snapshot.head_sha):
+        if not is_ancestor(self.runner, baseline, head_sha):
             raise ManifestError("baseline must be an ancestor of HEAD")
         with self.store.locked():
             task = TaskRun(
@@ -182,9 +185,9 @@ class Workspace:
                 updated_at=stamp,
                 repository=snapshot.git_common_dir,
                 worktree=snapshot.repository_root,
-                branch=snapshot.branch,
+                branch=branch,
                 baseline_sha=baseline,
-                current_sha=snapshot.head_sha,
+                current_sha=head_sha,
                 phase=TaskPhase.CREATED,
                 status=CompletionState.ACTIVE,
                 scope=scope,
@@ -399,10 +402,13 @@ class Workspace:
         """Run a required validation's command and record its exit code as evidence."""
         task = self.load(task_id)
         requirement = next((v for v in task.validations if v.name == name), None)
-        if requirement is None or not requirement.command:
+        if requirement is None:
+            raise ManifestError(f"{task.task_id} has no runnable validation {name!r}")
+        command = requirement.command
+        if command is None or not command:
             raise ManifestError(f"{task.task_id} has no runnable validation {name!r}")
         before = self.snapshot()
-        run = (execute or _run_command)(requirement.command, self.runner.cwd)
+        run = (execute or _run_command)(command, self.runner.cwd)
         with self.editing(task.task_id, now=now) as (fresh, after):
             # Only a clean tree that did not move while the command ran is the
             # tree the command validated.
