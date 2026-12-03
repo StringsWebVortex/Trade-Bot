@@ -7,6 +7,7 @@ Decides:
 import importlib.util
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / ".claude" / "hooks" / "observation_failure.py"
 
 
