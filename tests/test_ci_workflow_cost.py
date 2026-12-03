@@ -109,6 +109,7 @@ class TestOnlyTheTestsInstallTheProject:
         body = _run_bodies(spec["jobs"]["backend"])
         assert "-r requirements.txt" in body
         assert "-r requirements-dev.txt" in body
+        assert "-e ." in body
         installed = "\n".join(
             (PROJECT_ROOT / name).read_text(encoding="utf-8")
             for name in ("requirements.txt", "requirements-dev.txt")
