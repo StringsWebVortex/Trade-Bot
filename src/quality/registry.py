@@ -284,7 +284,7 @@ class QualityRegistry:
 
     def coverage_by_status(self) -> dict[str, int]:
         """How many entries sit at each declared status, zeroes included."""
-        counts = dict.fromkeys(self.status_definitions, 0)
+        counts: dict[str, int] = {status: 0 for status in self.status_definitions}
         for entry in self.entries:
             counts[entry.status] += 1
         return counts
