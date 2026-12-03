@@ -209,8 +209,16 @@ def valid_tree(root: Path) -> None:
     for filename in REQUIRED_AGENT_FILES:
         name = filename.removesuffix(".md")
         tools = read_tools if name in read_only else write_tools
-        description = "Read-only GitHub research agent" if name in read_only else "GitHub feature-branch implementation agent"
-        body = "Review repository evidence." if name in read_only else "Use ./scripts/prfail --pr <PR_NUMBER> only for bounded CI diagnostics."
+        description = (
+            "Read-only GitHub research agent"
+            if name in read_only
+            else "GitHub feature-branch implementation agent"
+        )
+        body = (
+            "Review repository evidence."
+            if name in read_only
+            else "Use ./scripts/prfail --pr <PR_NUMBER> only for bounded CI diagnostics."
+        )
         write(
             root,
             f".claude/agents/{filename}",
