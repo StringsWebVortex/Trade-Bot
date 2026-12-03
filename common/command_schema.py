@@ -161,7 +161,7 @@ LOCAL_CHECK_PATTERNS: tuple[str, ...] = (
 )
 _LOCAL_CHECK_RE = [re.compile(pattern, re.IGNORECASE) for pattern in LOCAL_CHECK_PATTERNS]
 LOCAL_CHECK_REFUSAL = (
-    "Local tests, builds, lint, security scans, and quality gates are disabled. "
+    "Local checks (tests, builds, lint, security scans, and quality gates) are disabled. "
     "GitHub Actions is the sole execution path; legacy local_checks.py commands "
     "are retired and the only CI report route is ./scripts/prfail --pr <PR_NUMBER>."
 )
