@@ -1,4 +1,5 @@
 """Git ref helpers for the quality-engineering registry scaffolder."""
+
 from __future__ import annotations
 
 import json
@@ -67,7 +68,9 @@ def registry_entries_at_ref(repo: str, ref: str) -> list[dict]:
         "config/quality_registry.d",
     ).splitlines()
 
-    for raw_path in sorted(path.strip() for path in overlay_paths if path.strip().endswith(".json")):
+    for raw_path in sorted(
+        path.strip() for path in overlay_paths if path.strip().endswith(".json")
+    ):
         path = PurePosixPath(raw_path)
         if path.parent.as_posix() != "config/quality_registry.d":
             raise GitUnavailable(f"unexpected registry overlay path at {ref}: {raw_path}")
