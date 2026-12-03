@@ -377,3 +377,31 @@ def test_github_mcp_resource_link_without_file_text_is_withheld(tmp_path, monkey
     assert isinstance(output, list)
     assert "metadata missing" in output[0]["text"]
     assert "example.invalid" not in json.dumps(output)
+
+
+def test_github_read_target_is_consumed_once_after_mcp_dispatch(tmp_path, monkeypatch):
+    gate = load_module(GATE, "observation_gate_target_store")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    path = "src/agent_control/hooks.py"
+    branch = "feature/agent-work"
+    store = gate.ghc.ReadTargetStore(tmp_path / ".claude" / ".hook-state" / "gh_targets")
+    store.put(path, branch, {"tb_lines": "2-3"})
+    body = "one\ntwo\nthree\nfour\n"
+    result = gate.transform(
+        {
+            "tool_name": "mcp__github__get_file_contents",
+            "tool_input": {"path": path, "ref": branch},
+            "tool_response": {
+                "content": [
+                    {"type": "text", "text": "successfully downloaded text file (SHA: " + "c" * 40 + ")"},
+                    {"type": "resource", "resource": {"uri": "repo://file", "mimeType": "text/plain", "text": body}},
+                ]
+            },
+        }
+    )
+    resource = next(
+        item["resource"] for item in result["hookSpecificOutput"]["updatedToolOutput"]
+        if item.get("type") == "resource"
+    )
+    assert resource["text"] == "2| two\n3| three"
+    assert store.pop(path, branch) is None
