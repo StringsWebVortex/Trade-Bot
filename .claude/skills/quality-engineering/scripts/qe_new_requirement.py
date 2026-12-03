@@ -23,7 +23,7 @@ from quality.registry import (  # noqa: E402
 REGISTRY_PATH = _REPO / "config" / "quality_registry.json"
 OVERLAY_DIR = REGISTRY_PATH.with_suffix(".d")
 
-ID_RE = re.compile(r"^(?:INV-[0-9]{3}|REG-[0-9]{4}|SEC-[0-9]{4}|[A-Z]{3,5}-[0-9]{3})$")
+ID_RE = re.compile(r"^(?:INV-[0-9]{3}|REG-[0-9]{4,6}|SEC-[0-9]{4,6}|[A-Z]{3,5}-[0-9]{3})$")
 PREFIX_RE = re.compile(r"^(?:INV-|REG-|SEC-|[A-Z]{3,5}-)$")
 
 
