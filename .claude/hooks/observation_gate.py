@@ -152,7 +152,7 @@ def _compact_prefix_text(text: str, max_lines: int, max_chars: int, label: str) 
     if len(lines) > max_lines:
         kept = lines[:max_lines]
         kept.append(f"[{label}: {len(lines) - max_lines} lines omitted]")
-        text = "\\n".join(kept)
+        text = "\n".join(kept)
     return _cap_chars(text, max_chars, label)
 
 
@@ -245,7 +245,7 @@ def _compact_search_output(raw: str) -> str:
         return _cap_chars(raw, _MAX_SEARCH_CHARS, "search observation compacted")
     seen: dict[str, str] = {}
     for line in lines:
-        match = re.match(r"^([^:]+\\.py):", line)
+        match = re.match(r"^([^:]+\.py):", line)
         if match:
             seen.setdefault(match.group(1), line)
     kept = list(seen.values())[:_MAX_SEARCH_ITEMS]
