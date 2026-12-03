@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.claude.validate_scaffold import ScaffoldValidator, find_root
+from scripts.claude.validate_scaffold import (
+    REQUIRED_AGENT_FILES,
+    REQUIRED_FILES,
+    ScaffoldValidator,
+    find_root,
+)
 
 
 def write(root: Path, relative: str, content: str) -> None:
@@ -15,41 +20,7 @@ def write(root: Path, relative: str, content: str) -> None:
 
 
 def valid_tree(root: Path) -> None:
-    for relative in (
-        "CLAUDE.md",
-        "CONTRIBUTING.md",
-        "CODEOWNERS",
-        "config/command_policy.json",
-        "config/command_policy.schema.json",
-        "config/observation_boundary.json",
-        "config/observation_boundary.schema.json",
-        "scripts/architecture/validate_arch.py",
-        "scripts/arch_gate.sh",
-        "config/arch_baseline.json",
-        "tests/test_arch_ignore_scoping.py",
-        "tests/test_crypto_architect_skill.py",
-        ".claude/hooks/post_edit_check.py",
-        ".claude/hooks/pre_tool_use.py",
-        ".claude/hooks/_gh_contract.py",
-        ".claude/hooks/observation_gate.py",
-        ".claude/hooks/observation_failure.py",
-        ".claude/hooks/quality_gate.py",
-        ".claude/hooks/completion_gate.py",
-        ".claude/hooks/precompact_checkpoint.py",
-        ".claude/hooks/task_lifecycle.py",
-        ".claude/hooks/post_edit_check.sh",
-        ".claude/skills/quality-engineering/scripts/qe_gate.py",
-        ".claude/skills/quality-engineering/scripts/qe_new_requirement.py",
-        "config/quality_registry.json",
-        "config/quality_registry.schema.json",
-        "src/quality/registry.py",
-        "scripts/generate_quality_docs.py",
-        "docs/quality/REQUIREMENTS_TRACEABILITY.md",
-        "src/agent_control/hook_protocol.py",
-        "src/agent_control/hooks.py",
-        ".claude/skills/quality-engineering/scripts/qe_evidence.py",
-        ".claude/skills/quality-engineering/schemas/change_plan.schema.json",
-    ):
+    for relative in REQUIRED_FILES:
         write(root, relative, "# fixture\n")
     write(
         root,
@@ -217,11 +188,34 @@ def valid_tree(root: Path) -> None:
             }
         ),
     )
-    write(
-        root,
-        ".claude/agents/reviewer.md",
-        "---\nname: reviewer\ndescription: Read-only review agent\ntools: mcp__github__get_file_contents, mcp__github__search_code\nmodel: sonnet\n---\nReview.\n",
+    read_only = {
+        "async-security-reviewer",
+        "auditor",
+        "context-gatherer",
+        "explorer",
+        "reviewer",
+        "test-runner",
+    }
+    read_tools = (
+        "mcp__github__get_file_contents, "
+        "mcp__github__search_code, "
+        "mcp__github__pull_request_read"
     )
+    write_tools = (
+        "Bash, mcp__github__get_file_contents, mcp__github__search_code, "
+        "mcp__github__pull_request_read, mcp__github__create_or_update_file, "
+        "mcp__github__create_branch, mcp__github__create_pull_request"
+    )
+    for filename in REQUIRED_AGENT_FILES:
+        name = filename.removesuffix(".md")
+        tools = read_tools if name in read_only else write_tools
+        description = "Read-only GitHub research agent" if name in read_only else "GitHub feature-branch implementation agent"
+        body = "Review repository evidence." if name in read_only else "Use ./scripts/prfail --pr <PR_NUMBER> only for bounded CI diagnostics."
+        write(
+            root,
+            f".claude/agents/{filename}",
+            f"---\\nname: {name}\\ndescription: {description}\\ntools: {tools}\\nmodel: sonnet\\n---\\n{body}\\n",
+        )
     write(
         root,
         "src/agent_control/hook_protocol.py",
