@@ -21,7 +21,6 @@ try:
         CI_LOG_REFUSAL,
         LOCAL_CHECK_REFUSAL,
         is_ci_log_access,
-        is_exact_patch_apply_command,
         is_local_check_execution,
     )
     COMMAND_SCHEMA_AVAILABLE = True
@@ -35,9 +34,6 @@ except Exception as exc:  # fail closed if the shared policy implementation is u
 
     def is_ci_log_access(_command: str) -> bool:
         return True
-
-    def is_exact_patch_apply_command(_command: str) -> bool:
-        return False
 
     def is_local_check_execution(_command: str) -> bool:
         return True
@@ -168,17 +164,6 @@ def _path_is_protected(value: str) -> bool:
     )
 
 
-def _valid_patch_command(command: str) -> tuple[bool, str]:
-    if not COMMAND_SCHEMA_AVAILABLE or not is_exact_patch_apply_command(command):
-        return False, "Only the exact report-bound patch command is permitted."
-    lines = command.strip().splitlines()
-    for line in lines:
-        match = re.match(r"diff --git a/(\S+) b/(\S+)", line)
-        if match and (_path_is_protected(match.group(1)) or _path_is_protected(match.group(2))):
-            return False, f"Protected observation-boundary path in patch: {match.group(1)}"
-    return True, ""
-
-
 def _get_ci_verdict(hint: int | None = None) -> str:
     try:
         import ci_verdict  # type: ignore[import-not-found]
@@ -253,11 +238,6 @@ def _route_bash(tool_input: dict) -> dict:
         }
     if any(re.fullmatch(pattern, command) for pattern in CI_COMMENT_ALLOW_PATTERNS):
         return {"permissionDecision": "allow"}
-    if is_exact_patch_apply_command(command):
-        ok, reason = _valid_patch_command(command)
-        return {"permissionDecision": "allow"} if ok else {
-            "permissionDecision": "deny", "permissionDecisionReason": reason
-        }
     if _is_bash_ci_route(command):
         return {"permissionDecision": "deny", "permissionDecisionReason": CI_LOG_REFUSAL}
     git_problem = _git_command_violation(tool_input)
