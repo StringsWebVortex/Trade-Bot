@@ -317,6 +317,9 @@ def test_command_policy_has_no_dead_sections_and_guards_env_readers():
     policy = json.loads(_text("config/command_policy.json"))
     for dead in ("bounded_output", "observation_boundary", "ci_observability"):
         assert dead not in policy
+    deferred_delivery = policy["duplicate_delivery"]
+    assert deferred_delivery["enabled"] is False
+    assert deferred_delivery["limitations"]
     patterns = policy["secret_echo"]["patterns"]
 
     def blocked(cmd: str) -> bool:
