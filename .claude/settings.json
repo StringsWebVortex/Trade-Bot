@@ -88,7 +88,6 @@
   "permissions": {
     "allow": [
       "Bash(./scripts/prfail --pr *)",
-      "Bash(python3 scripts/apply_ci_patch.py *)",
       "mcp__github__get_file_contents",
       "mcp__github__create_or_update_file",
       "mcp__github__pull_request_read",
