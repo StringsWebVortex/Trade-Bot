@@ -8,8 +8,6 @@ import sys
 
 import pytest
 
-from . import _quality_gate_test_support as _unused_support  # noqa: F401
-
 import quality_gate  # noqa: E402
 
 
