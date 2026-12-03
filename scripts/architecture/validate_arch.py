@@ -47,17 +47,17 @@ class Severity(StrEnum):
     def _rank(self) -> int:
         return _SEV_ORDER.index(self.value)
 
-    def __lt__(self, other: Severity) -> bool:
-        return self._rank() < other._rank()
+    def __lt__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() < other._rank()
 
-    def __le__(self, other: Severity) -> bool:
-        return self._rank() <= other._rank()
+    def __le__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() <= other._rank()
 
-    def __gt__(self, other: Severity) -> bool:
-        return self._rank() > other._rank()
+    def __gt__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() > other._rank()
 
-    def __ge__(self, other: Severity) -> bool:
-        return self._rank() >= other._rank()
+    def __ge__(self, other: object) -> bool:
+        return isinstance(other, Severity) and self._rank() >= other._rank()
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Severity):
@@ -81,6 +81,7 @@ class Finding:
     file: str | None = None
     line: int | None = None
     suppressed: bool = False
+    arch_ignore_reason: str | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -101,6 +102,7 @@ class Finding:
             "file": self.file,
             "line": self.line,
             "suppressed": self.suppressed,
+            "arch_ignore_reason": self.arch_ignore_reason,
         }
 
 
@@ -109,24 +111,39 @@ class ValidationReport:
     component: str
     findings: list[Finding] = field(default_factory=list)
 
-    def apply_baseline(self, fingerprints: set[str]) -> int:
-        """Mark known-accepted findings as suppressed; return how many matched.
-
-        The gate then fails only on findings introduced after the baseline was
-        written, which is what makes it usable on an existing codebase.
-        """
+    def apply_baseline(self, fingerprints: set[str], counts: dict[str, int] | None = None) -> int:
+        """Suppress only the accepted number of each fingerprint, when supplied."""
+        remaining = dict(counts) if counts is not None else None
         count = 0
-        for f in self.findings:
-            if not f.passed and f.fingerprint in fingerprints:
-                f.suppressed = True
-                count += 1
+        for finding in self.findings:
+            if (
+                finding.passed
+                or finding.suppressed
+                or finding.arch_ignore_reason is not None
+                or finding.fingerprint not in fingerprints
+            ):
+                continue
+            if remaining is not None:
+                available = remaining.get(finding.fingerprint, 0)
+                if available <= 0:
+                    continue
+                remaining[finding.fingerprint] = available - 1
+            finding.suppressed = True
+            count += 1
         return count
 
     def open_failures(self) -> list[Finding]:
         return [f for f in self.findings if not f.passed and not f.suppressed]
 
+    def fingerprint_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for finding in self.findings:
+            if not finding.passed and not finding.suppressed and finding.arch_ignore_reason is None:
+                counts[finding.fingerprint] = counts.get(finding.fingerprint, 0) + 1
+        return dict(sorted(counts.items()))
+
     def fingerprints(self) -> list[str]:
-        return sorted({f.fingerprint for f in self.findings if not f.passed})
+        return sorted(self.fingerprint_counts())
 
     def passed(self, fail_threshold: Severity = Severity.HIGH) -> bool:
         return not any(f.severity >= fail_threshold for f in self.open_failures())
@@ -139,7 +156,12 @@ class ValidationReport:
         return {
             "total_checks": len(self.findings),
             "failures": len(fails),
-            "suppressed": sum(1 for f in self.findings if f.suppressed),
+            "suppressed": sum(
+                1 for f in self.findings if f.suppressed and f.arch_ignore_reason is None
+            ),
+            "suppressed_by_arch_ignore": sum(
+                1 for f in self.findings if f.arch_ignore_reason is not None
+            ),
             "by_severity": by_severity,
         }
 
@@ -258,6 +280,7 @@ class ValidationReport:
                     "properties": {
                         "component": self.component,
                         "passed": self.passed(fail_threshold),
+                        "suppressedByArchIgnore": self.stats()["suppressed_by_arch_ignore"],
                     },
                 }
             ],
@@ -607,13 +630,13 @@ def code_text(source: str, path: Path) -> str:
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             body = node.body
+            first = body[0] if body else None
             if (
-                body
-                and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant)
-                and isinstance(body[0].value.value, str)
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
             ):
-                doc_lines.update(range(body[0].lineno, (body[0].end_lineno or body[0].lineno) + 1))
+                doc_lines.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
     parts: list[str] = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -645,6 +668,34 @@ def _rel(path: Path) -> str:
         return path.as_posix()
 
 
+ARCH_IGNORE_INVALID = "Invalid arch-ignore marker"
+ARCH_IGNORE_REFUSED = "LAW6 findings cannot be suppressed inline"
+_KNOWN_LAWS = {f"LAW{number}" for number in range(1, 14)}
+_ARCH_IGNORE_MARKER = re.compile(r"#\s*arch-ignore\b", re.IGNORECASE)
+_ARCH_IGNORE_SCOPED = re.compile(r"#\s*arch-ignore\[([^\]]*)\]\s*:\s*(.+?)\s*$", re.IGNORECASE)
+
+
+def _arch_ignore_scope(line: str) -> tuple[frozenset[str], str | None, str | None]:
+    """Return the scoped laws, reason, and a validation error for one source line."""
+    if not _ARCH_IGNORE_MARKER.search(line):
+        return frozenset(), None, None
+    match = _ARCH_IGNORE_SCOPED.search(line)
+    if match is None:
+        return frozenset(), None, ARCH_IGNORE_INVALID
+    laws = [value.strip().upper() for value in match.group(1).split(",")]
+    reason = match.group(2).strip()
+    if (
+        not laws
+        or any(law not in _KNOWN_LAWS for law in laws)
+        or len(set(laws)) != len(laws)
+        or not reason
+    ):
+        return frozenset(), None, ARCH_IGNORE_INVALID
+    if "LAW6" in laws:
+        return frozenset(), None, ARCH_IGNORE_REFUSED
+    return frozenset(laws), reason, None
+
+
 def check_patterns(path: Path) -> list[Finding]:
     findings: list[Finding] = []
     rel = _rel(path)
@@ -654,24 +705,39 @@ def check_patterns(path: Path) -> list[Finding]:
     except Exception as exc:
         return [Finding("IO", f"Read {path}", False, Severity.HIGH, str(exc))]
 
-    for law, pattern, desc, severity in FORBIDDEN:
-        for i, line in enumerate(lines, 1):
-            if "# arch-ignore" in line:
-                continue
-            if _is_pattern_definition_line(line):
-                continue
-            if re.search(pattern, line, re.IGNORECASE):
-                findings.append(
-                    Finding(
-                        law=law,
-                        check=desc,
-                        passed=False,
-                        severity=severity,
-                        evidence=f"Line {i}: {line.strip()[:120]}",
-                        file=rel,
-                        line=i,
-                    )
+    for i, line in enumerate(lines, 1):
+        if _is_pattern_definition_line(line):
+            continue
+        ignored_laws, ignore_reason, ignore_problem = _arch_ignore_scope(line)
+        if ignore_problem is not None:
+            findings.append(
+                Finding(
+                    law="ARCH",
+                    check=ignore_problem,
+                    passed=False,
+                    severity=Severity.MEDIUM,
+                    evidence=f"Line {i}: {line.strip()[:120]}",
+                    file=rel,
+                    line=i,
                 )
+            )
+        for law, pattern, desc, severity in FORBIDDEN:
+            if not re.search(pattern, line, re.IGNORECASE):
+                continue
+            inline_suppressed = ignore_problem is None and law in ignored_laws
+            findings.append(
+                Finding(
+                    law=law,
+                    check=desc,
+                    passed=inline_suppressed,
+                    severity=severity,
+                    evidence=f"Line {i}: {line.strip()[:120]}",
+                    file=rel,
+                    line=i,
+                    suppressed=inline_suppressed,
+                    arch_ignore_reason=ignore_reason if inline_suppressed else None,
+                )
+            )
 
     code = code_text(source, path)
     for law, pattern, desc, severity, scope in REQUIRED:
@@ -1517,6 +1583,7 @@ def main() -> None:
                     "component": args.component,
                     "generated_by": "validate_arch.py v3.0",
                     "fingerprints": report.fingerprints(),
+                    "counts": report.fingerprint_counts(),
                 },
                 indent=2,
             )
@@ -1535,11 +1602,31 @@ def main() -> None:
             sys.exit(2)
         try:
             data = json.loads(args.baseline.read_text(encoding="utf-8"))
-            known = set(data["fingerprints"])
+            if not isinstance(data, dict):
+                raise ValueError("baseline must be a JSON object")
+            fingerprints = data.get("fingerprints")
+            if not isinstance(fingerprints, list) or any(
+                not isinstance(value, str) or not value for value in fingerprints
+            ):
+                raise ValueError("fingerprints must be an array of non-empty strings")
+            counts = data.get("counts")
+            if counts is None:
+                report.apply_baseline(set(fingerprints))
+            else:
+                if not isinstance(counts, dict) or any(
+                    not isinstance(key, str)
+                    or not isinstance(value, int)
+                    or isinstance(value, bool)
+                    or value < 0
+                    for key, value in counts.items()
+                ):
+                    raise ValueError("counts must map fingerprints to non-negative integers")
+                if set(counts) - set(fingerprints):
+                    raise ValueError("counts contains a fingerprint absent from fingerprints")
+                report.apply_baseline(set(fingerprints), counts)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             print(f"ERROR: Malformed baseline {args.baseline}: {exc}", file=sys.stderr)
             sys.exit(2)
-        report.apply_baseline(known)
 
     if args.sarif:
         output = json.dumps(report.to_sarif(fail_threshold=fail_sev), indent=2)
