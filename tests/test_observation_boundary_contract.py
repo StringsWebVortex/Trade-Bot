@@ -78,15 +78,15 @@ def test_configured_read_line_limit_is_enforced_by_pre_tool_hook():
 
 def test_cloud_session_security_links_target_the_canonical_repository():
     paths = [
-        PROJECT_DIR / "docs/security/claude-cloud-github-only.md",
-        PROJECT_DIR / "SECURITY.md",
-        PROJECT_DIR / ".github/ISSUE_TEMPLATE/config.yml",
+        ROOT / "docs/security/claude-cloud-github-only.md",
+        ROOT / "SECURITY.md",
+        ROOT / ".github/ISSUE_TEMPLATE/config.yml",
     ]
     for path in paths:
         content = path.read_text()
         assert "StringsWebVortex/Trade-Bot" in content
         assert "zulqarnain106612-cpu/Trade-Bot" not in content
-    schema = json.loads((PROJECT_DIR / "config/quality_registry.schema.json").read_text())
+    schema = json.loads((ROOT / "config/quality_registry.schema.json").read_text())
     expected_id = "https://github.com/StringsWebVortex/Trade-Bot/config/quality_registry.schema.json"
     assert schema["$id"] == expected_id
 
