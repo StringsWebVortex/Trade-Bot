@@ -217,7 +217,9 @@ class TestTheGateRunnerWorks:
     def test_a_plan_with_an_undeclared_test_type_is_refused(self, tmp_path):
         plan = TestStrictChangePlanContract._valid_plan()
         plan["verification"][0]["test_type"] = "governance"
-        result = self._run_plan(tmp_path, plan)
+        path = tmp_path / "plan.json"
+        path.write_text(json.dumps(plan))
+        result = self._run("--plan", str(path))
         assert result.returncode == 1
         assert "undeclared test_type" in (result.stdout + result.stderr)
 
