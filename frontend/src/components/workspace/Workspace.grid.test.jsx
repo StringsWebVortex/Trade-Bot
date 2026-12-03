@@ -113,7 +113,7 @@ function Harness({ storage }) {
   );
 }
 
-const item = (container, id) => container.querySelector(`[data-ws-id="${id}"]`);
+const item = (container, id) => container.querySelector(`[data-ws-id="${id}"]`)?.closest('.react-grid-item');
 const handleOf = (container, id) => item(container, id).querySelector('.panel-title');
 
 function position(element) {
