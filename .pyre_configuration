@@ -34,6 +34,6 @@
     ".claude/hooks",
     ".claude/skills/quality-engineering/scripts"
   ],
-  "python_version": "3.11",
+  "python_version": "3.11.0",
   "site_package_search_strategy": "pep561"
 }
