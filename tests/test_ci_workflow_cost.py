@@ -31,7 +31,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 
 # Jobs whose steps never import the project, and so must never install it.
-STDLIB_ONLY_JOBS = ("python-lint", "python-coverage-floors", "architecture")
+STDLIB_ONLY_JOBS = ("update-codebase-index", "check-codebase-index")
 
 # A line that actually installs the requirements file, as opposed to one that
 # merely names it (pip-audit reads it without installing anything).
@@ -95,24 +95,34 @@ class TestOnlyTheTestsInstallTheProject:
                     continue
                 for name in names:
                     top = name.split(".")[0]
-                    if top in sys.stdlib_module_names or top in {"src", "scripts"}:
+                    if top in sys.stdlib_module_names or top in {"src", "scripts", "common"}:
                         continue
                     if top in siblings:
                         continue
                     needed.add(distribution.get(top, top))
 
-        body = _run_bodies(spec["jobs"]["python-lint"])
-        missing = sorted(n for n in needed if n.lower() not in body.lower())
-        assert not missing, f"python-lint imports but never installs: {missing}"
+        body = _run_bodies(spec["jobs"]["backend"])
+        assert "-r requirements.txt" in body
+        assert "-r requirements-dev.txt" in body
+        installed = "\n".join(
+            (PROJECT_ROOT / name).read_text(encoding="utf-8")
+            for name in ("requirements.txt", "requirements-dev.txt")
+        ).lower()
+        missing = sorted(
+            n for n in needed
+            if not re.search(rf"(?m)^{re.escape(n.lower())}(?:[<=>!~]|$)", installed)
+        )
+        assert not missing, f"backend imports but does not install: {missing}"
 
     def test_the_lint_job_takes_its_ruff_version_from_the_requirements_file(self, spec):
         """
         A version repeated in the workflow drifts from the one developers run,
         and the drift shows up as a failure nobody can reproduce.
         """
-        body = _run_bodies(spec["jobs"]["python-lint"])
+        body = _run_bodies(spec["jobs"]["backend"])
         assert "requirements-dev.txt" in body
-        assert "ruff==" in body
+        requirements = (PROJECT_ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+        assert re.search(r"(?m)^ruff==", requirements)
         # Every pin comes out of a requirements file; none is written inline.
         assert not re.search(r'"(?!\$\()[A-Za-z][\w.-]*[><=]=?\d', body), body
 
