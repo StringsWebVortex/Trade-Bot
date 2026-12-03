@@ -99,6 +99,26 @@ class TestInventoryIsTotal:
             assert tool in ghc.DENIED_TOOLS
 
 
+class TestHookStateDirectorySafety:
+    @pytest.mark.parametrize("store_type", [ghc.BlobStore, ghc.ReadTargetStore])
+    def test_store_rejects_a_symlinked_state_directory(self, tmp_path, store_type):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        linked = tmp_path / "linked"
+        linked.symlink_to(outside, target_is_directory=True)
+        with pytest.raises(ValueError, match="must not traverse a symlink"):
+            store_type(linked)
+
+    @pytest.mark.parametrize("store_type", [ghc.BlobStore, ghc.ReadTargetStore])
+    def test_store_rejects_a_symlinked_parent_directory(self, tmp_path, store_type):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        linked_parent = tmp_path / "linked-parent"
+        linked_parent.symlink_to(outside, target_is_directory=True)
+        with pytest.raises(ValueError, match="must not traverse a symlink"):
+            store_type(linked_parent / "state")
+
+
 class TestDeltaApplication:
     def test_unique_anchor_applies(self) -> None:
         result = ghc.apply_delta(
