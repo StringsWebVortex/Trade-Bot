@@ -21,8 +21,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -38,7 +38,7 @@ CONFIG_SCHEMA = SKILL / "schemas" / "qe_config.schema.json"
 PLAN_SCHEMA = SKILL / "schemas" / "change_plan.schema.json"
 GATE = SKILL / "scripts" / "qe_gate.py"
 sys.path.insert(0, str(GATE.parent))
-import qe_gate  # noqa: E402
+qe_gate = importlib.import_module("qe_gate")
 SCAFFOLD = SKILL / "scripts" / "qe_new_requirement.py"
 HOOK = REPO / ".claude" / "hooks" / "quality_gate.py"
 SETTINGS = REPO / ".claude" / "settings.json"
