@@ -195,10 +195,8 @@ class ReadTargetStore:
     """One-shot store for private bounded-read targets removed before MCP dispatch."""
 
     def __init__(self, directory: Path) -> None:
+        _prepare_private_directory(directory)
         self._dir = directory
-        self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with suppress(OSError):
-            self._dir.chmod(0o700)
 
     def _key(self, path: str, branch: str) -> Path:
         digest = hashlib.sha256(f"{path}\x00{branch}".encode()).hexdigest()
