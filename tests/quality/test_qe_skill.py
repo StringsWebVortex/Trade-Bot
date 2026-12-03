@@ -16,6 +16,7 @@ test: without it the skill is advice, and advice is what gets skipped.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
