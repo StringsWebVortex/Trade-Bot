@@ -28,6 +28,7 @@ from common.command_schema import (
     CI_LOG_PATTERNS,
     CI_LOG_REFUSAL,
     is_ci_log_access,
+    is_local_check_execution,
 )
 from common.shell_exec import run
 
