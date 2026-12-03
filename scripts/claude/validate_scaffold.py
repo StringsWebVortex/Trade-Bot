@@ -170,6 +170,12 @@ class ScaffoldValidator:
                          "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity"):
                 if name not in denied:
                     self.error(".claude/settings.json:permissions.deny", f"required denial {name!r} is missing")
+            bash_allow = {rule for rule in allowed if isinstance(rule, str) and rule.startswith("Bash(")}
+            if bash_allow != {"Bash(./scripts/prfail --pr *)"}:
+                self.error(
+                    ".claude/settings.json:permissions.allow",
+                    "only the exact prfail CI diagnostic command may be allowed through Bash",
+                )
             for name in ("Bash(./scripts/prfail --pr *)",
                          "mcp__github__get_file_contents", "mcp__github__search_code",
                          "mcp__github__create_or_update_file", "mcp__github__create_branch",
@@ -339,7 +345,7 @@ class ScaffoldValidator:
                 body = path.read_text(encoding="utf-8").split("---", 2)[-1].lower()
                 if "./scripts/prfail --pr" not in body:
                     self.error(relative, "Bash-capable agent must be restricted to the prfail report route")
-                for forbidden in ("scripts/check.sh", "scripts/audit.sh", "pytest ", "ruff check", "mypy ", "npm run", "git commit", "git push"):
+                for forbidden in ("scripts/check.sh", "scripts/audit.sh", "apply_ci_patch.py", "pytest ", "ruff check", "mypy ", "npm run", "git commit", "git push"):
                     if forbidden in body:
                         self.error(relative, f"Bash-capable agent references forbidden local command {forbidden!r}")
 
