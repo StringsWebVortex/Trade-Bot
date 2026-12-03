@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PRE = ROOT / ".claude" / "hooks" / "pre_tool_use.py"
 GATE = ROOT / ".claude" / "hooks" / "observation_gate.py"
+FAILURE = ROOT / ".claude" / "hooks" / "observation_failure.py"
 CONFIG = ROOT / "config" / "observation_boundary.json"
 SETTINGS = ROOT / ".claude" / "settings.json"
 
@@ -303,3 +304,12 @@ def test_config_carries_single_universal_policy():
     assert config["github_only_route"]["enabled"] is True
     assert config["github_only_route"]["unknown_tool_policy"] == "deny"
     assert config["github_only_route"]["repository"] == "StringsWebVortex/Trade-Bot"
+
+
+def test_failure_hook_emits_supported_post_tool_use_failure_output():
+    failure = load_module(FAILURE, "observation_failure_contract")
+    result = failure.transform({"error": "Exit code 1\\nError: missing module"})
+    specific = result["hookSpecificOutput"]
+    assert specific["hookEventName"] == "PostToolUseFailure"
+    assert "additionalContext" in specific
+    assert "missing module" in specific["additionalContext"]
