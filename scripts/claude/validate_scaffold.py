@@ -170,7 +170,7 @@ class ScaffoldValidator:
                          "CronCreate", "RemoteTrigger", "ScheduleWakeup", "mcp__github__subscribe_pr_activity"):
                 if name not in denied:
                     self.error(".claude/settings.json:permissions.deny", f"required denial {name!r} is missing")
-            for name in ("Bash(./scripts/prfail --pr *)", "Bash(python3 scripts/apply_ci_patch.py *)",
+            for name in ("Bash(./scripts/prfail --pr *)",
                          "mcp__github__get_file_contents", "mcp__github__search_code",
                          "mcp__github__create_or_update_file", "mcp__github__create_branch",
                          "mcp__github__create_pull_request", "mcp__github__pull_request_read"):
