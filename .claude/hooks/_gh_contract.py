@@ -126,8 +126,10 @@ class BlobStore:
         return self._dir / digest
 
     def put(self, path: str, branch: str, body: str, sha: str = "") -> None:
-        if not path or not branch or not isinstance(body, str) or not sha:
+        if not path or not branch or not isinstance(body, str) or not isinstance(sha, str):
             raise ValueError("blob cache requires a path, branch, body, and GitHub SHA")
+        if not re.fullmatch(r"[0-9a-f]{40}", sha, re.IGNORECASE):
+            raise ValueError("blob cache requires a full 40-character GitHub blob SHA")
         if len(body.encode("utf-8")) > MAX_CACHED_BODY_BYTES:
             raise ValueError("fetched file exceeds the 2 MB bounded-write cache limit")
         now = time.time()
@@ -161,7 +163,9 @@ class BlobStore:
             value = json.loads(key.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
-        if not isinstance(value, dict) or not isinstance(value.get("body"), str) or not isinstance(value.get("sha"), str):
+        if not isinstance(value, dict) or not isinstance(value.get("body"), str):
+            return None
+        if not isinstance(value.get("sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", value["sha"], re.IGNORECASE):
             return None
         if len(value["body"].encode("utf-8")) > MAX_CACHED_BODY_BYTES:
             return None
