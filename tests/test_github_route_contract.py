@@ -46,7 +46,7 @@ def load_hook():
     tests/test_suite_speed_budget.py holds the suite to a ratcheted
     subprocess budget, so this module imports the hook and calls main()
     rather than spawning an interpreter per decision. The decision path is
-    identical: main() reads stdin, emits JSON on stdout and raises SystemExit.
+    identical: main() reads stdin and emits JSON on stdout.
     """
     spec = importlib.util.spec_from_file_location("pre_tool_use_under_test", HOOK)
     module = importlib.util.module_from_spec(spec)
@@ -65,11 +65,9 @@ def decide(tool: str, tool_input: dict) -> dict:
     sys.stdin = io.StringIO(payload)
     try:
         with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(io.StringIO()):
-            with pytest.raises(SystemExit) as exit_info:
-                HOOK_MODULE.main()
+            HOOK_MODULE.main()
     finally:
         sys.stdin = stdin
-    assert exit_info.value.code == 0
     return json.loads(captured.getvalue())["hookSpecificOutput"]
 
 
@@ -97,6 +95,26 @@ class TestInventoryIsTotal:
             "pull_request_review_write",
         ):
             assert tool in ghc.DENIED_TOOLS
+
+
+class TestHookStateDirectorySafety:
+    @pytest.mark.parametrize("store_type", [ghc.BlobStore, ghc.ReadTargetStore])
+    def test_store_rejects_a_symlinked_state_directory(self, tmp_path, store_type):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        linked = tmp_path / "linked"
+        linked.symlink_to(outside, target_is_directory=True)
+        with pytest.raises(ValueError, match="must not traverse a symlink"):
+            store_type(linked)
+
+    @pytest.mark.parametrize("store_type", [ghc.BlobStore, ghc.ReadTargetStore])
+    def test_store_rejects_a_symlinked_parent_directory(self, tmp_path, store_type):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        linked_parent = tmp_path / "linked-parent"
+        linked_parent.symlink_to(outside, target_is_directory=True)
+        with pytest.raises(ValueError, match="must not traverse a symlink"):
+            store_type(linked_parent / "state")
 
 
 class TestDeltaApplication:
@@ -157,7 +175,7 @@ def seeded_blob():
     store = ghc.BlobStore(PROJECT_DIR / ".claude" / ".hook-state" / "gh_blobs")
     path = "tests/_contract_fixture.py"
     body = "def value():\n    return 1\n" + "".join(f"# pad {i}\n" for i in range(40))
-    store.put(path, "contract/fixture", body, sha="fixturesha")
+    store.put(path, "contract/fixture", body, sha="ffffffffffffffffffffffffffffffffffffffff")
     yield path, body
     target = store._key(path, "contract/fixture")
     if target.exists():
@@ -174,7 +192,7 @@ class TestWriteRouteEndToEnd:
                 "path": path,
                 "branch": "contract/fixture",
                 "message": "fix value",
-                "sha": "fixturesha",
+                "sha": "ffffffffffffffffffffffffffffffffffffffff",
                 "content": (
                     f"{ghc.DELTA_SENTINEL}\n<<<<<<< OLD\n    return 1\n"
                     "======= NEW\n    return 2\n>>>>>>> END\n"
@@ -185,7 +203,7 @@ class TestWriteRouteEndToEnd:
         updated = decision["updatedInput"]
         # The agent sent four lines; GitHub receives the whole file.
         assert updated["content"] == body.replace("return 1", "return 2")
-        assert updated["sha"] == "fixturesha"
+        assert updated["sha"] == "ffffffffffffffffffffffffffffffffffffffff"
 
     def test_delta_without_a_fetched_body_is_refused(self) -> None:
         decision = decide(
@@ -210,12 +228,26 @@ class TestWriteRouteEndToEnd:
                 "path": path,
                 "branch": "contract/fixture",
                 "message": "rewrite",
-                "sha": "fixturesha",
+                "sha": "ffffffffffffffffffffffffffffffffffffffff",
                 "content": "".join(f"new{i}\n" for i in range(42)),
             },
         )
         assert decision["permissionDecision"] == "deny"
         assert "bulk-rewrite cap" in decision["permissionDecisionReason"]
+
+    def test_oversized_new_file_is_refused_before_github_write(self) -> None:
+        decision = decide(
+            "mcp__github__create_or_update_file",
+            {
+                **REPO,
+                "path": "docs/oversized.md",
+                "branch": "contract/fixture",
+                "message": "oversized create",
+                "content": "x" * (ghc.MAX_CACHED_BODY_BYTES + 1),
+            },
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "write limit" in decision["permissionDecisionReason"]
 
     def test_sha_for_an_unfetched_file_is_refused(self) -> None:
         decision = decide(
@@ -256,7 +288,7 @@ class _FakeVerdict:
 
 @pytest.fixture
 def fake_verdict(monkeypatch):
-    monkeypatch.setitem(sys.modules, "ci_verdict", _FakeVerdict)
+    monkeypatch.setitem(sys.modules, "scripts.ci_verdict", _FakeVerdict)
     _FakeVerdict.answer = "merged successfully"
     _FakeVerdict.seen_hint = "unset"
     return _FakeVerdict
@@ -307,7 +339,10 @@ class TestCiRequestsReceiveOnlyTheVerdict:
     def test_a_pull_request_url_also_identifies_the_target(self, fake_verdict) -> None:
         decide(
             "mcp__github__get_workflow_run_logs",
-            {**REPO, "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/pulls/88/checks"},
+            {
+                **REPO,
+                "url": "https://api.github.com/repos/StringsWebVortex/Trade-Bot/pulls/88/checks",
+            },
         )
         assert fake_verdict.seen_hint == 88
 
@@ -422,9 +457,23 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
             def verdict(hint=None):  # pragma: no cover - must never be reached
                 raise AssertionError("verdict attempted without a credential")
 
-        monkeypatch.setitem(sys.modules, "ci_verdict", NoCreds)
+        monkeypatch.setitem(sys.modules, "scripts.ci_verdict", NoCreds)
         decision = decide(
             "mcp__github__pull_request_read", {**REPO, "method": "get_status", "pullNumber": 7}
         )
         assert decision["permissionDecision"] == "deny"
         assert "get_status" in decision["permissionDecisionReason"]
+
+
+def test_blob_store_rejects_noncanonical_sha(tmp_path):
+    store = ghc.BlobStore(tmp_path / "blobs")
+    with pytest.raises(ValueError, match="40-character GitHub blob SHA"):
+        store.put("src/example.py", "feature/test", "content", sha="not-a-sha")
+
+
+def test_blob_store_rejects_source_bodies_over_two_megabytes(tmp_path):
+    store = ghc.BlobStore(tmp_path / "blobs")
+    with pytest.raises(ValueError, match="2 MB"):
+        store.put(
+            "src/example.py", "feature/test", "x" * (ghc.MAX_CACHED_BODY_BYTES + 1), sha="a" * 40
+        )
