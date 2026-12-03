@@ -227,6 +227,15 @@ class TestApprovedGithubRoute:
             contains=REPO,
         )
 
+    @pytest.mark.parametrize("per_page", [0, 41, 100, "40", True])
+    def test_search_result_page_above_hard_limit_is_denied(self, per_page) -> None:
+        decision = decide(
+            "mcp__github__search_code",
+            {"repository_name": REPO, "query": "observation_gate", "perPage": per_page},
+        )
+        assert decision["permissionDecision"] == "deny"
+        assert "40 results per request" in decision["permissionDecisionReason"]
+
     def test_unscoped_search_is_denied(self) -> None:
         assert_denied(
             "mcp__github__search_code",
