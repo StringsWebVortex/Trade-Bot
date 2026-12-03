@@ -196,7 +196,9 @@ def valid_tree(root: Path) -> None:
         "reviewer",
         "test-runner",
     }
-    read_tools = "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read"
+    read_tools = (
+        "mcp__github__get_file_contents, mcp__github__search_code, mcp__github__pull_request_read"
+    )
     write_tools = (
         "Bash, mcp__github__get_file_contents, mcp__github__search_code, "
         "mcp__github__pull_request_read, mcp__github__create_or_update_file, "
