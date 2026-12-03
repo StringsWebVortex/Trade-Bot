@@ -248,7 +248,9 @@ def _repo_slug() -> str:
         raise DiagnosticError("Cannot determine the GitHub repository")
     slug = github_slug(proc.stdout)
     if slug.casefold() != EXPECTED_REPOSITORY.casefold():
-        raise DiagnosticError("CI diagnostics are restricted to the authorized Trade-Bot repository")
+        raise DiagnosticError(
+            "CI diagnostics are restricted to the authorized Trade-Bot repository"
+        )
     return EXPECTED_REPOSITORY
 
 
