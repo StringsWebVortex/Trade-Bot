@@ -148,12 +148,13 @@ def worktree_audits(runner: GitLike) -> dict[str, WorktreeAudit]:
     """Branch name -> status of the worktree that has it checked out."""
     audits: dict[str, WorktreeAudit] = {}
     for tree in parse_worktrees(runner.run("worktree", "list", "--porcelain").stdout):
-        if tree.branch is None or tree.bare or tree.prunable:
+        branch = tree.branch
+        if branch is None or tree.bare or tree.prunable:
             continue
         status = runner.run(
             "status", "--porcelain=v2", "-z", "--untracked-files=all", cwd=tree.path
         )
-        audits[tree.branch] = WorktreeAudit(
+        audits[branch] = WorktreeAudit(
             path=tree.path,
             entries=tuple(parse_status_v2(status.stdout)[1]),
             operations=tuple(active_operations(runner, cwd=tree.path)),
