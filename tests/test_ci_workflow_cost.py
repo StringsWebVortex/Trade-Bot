@@ -201,9 +201,7 @@ class TestTheExpensiveInstallIsCached:
                 if "torch" not in body:
                     continue
                 assert "-r requirements-torch.txt" in body, f"{path.name}:{job_id}"
-                manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(
-                    encoding="utf-8"
-                )
+                manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
                 assert "download.pytorch.org/whl/cpu" in manifest, (
                     "CPU torch manifest has no CPU index"
                 )
@@ -218,9 +216,7 @@ class TestTheExpensiveInstallIsCached:
         assert installs_requirements, "Dockerfile no longer installs requirements.txt"
 
         manifest = (PROJECT_ROOT / "requirements-torch.txt").read_text(encoding="utf-8")
-        assert "download.pytorch.org/whl/cpu" in manifest, (
-            "CPU torch manifest has no CPU index"
-        )
+        assert "download.pytorch.org/whl/cpu" in manifest, "CPU torch manifest has no CPU index"
         prepass = dockerfile.find("-r requirements-torch.txt")
         requirements = dockerfile.find("-r requirements.txt")
         assert prepass != -1 and requirements != -1, "Dockerfile must install both manifests"
