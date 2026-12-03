@@ -324,6 +324,42 @@ def test_failure_hook_emits_supported_post_tool_use_failure_output():
     assert "additionalContext" in specific
     assert "missing module" in specific["additionalContext"]
 
+def test_failure_hook_redacts_secrets_before_selecting_context():
+    failure = load_module(FAILURE, "observation_failure_redaction")
+    secret = "ghp_" + "A" * 36
+    context = failure.transform({"error": f"Error: request failed with token={secret}"})[
+        "hookSpecificOutput"
+    ]["additionalContext"]
+    assert secret not in context
+    assert "[REDACTED:GITHUB_TOKEN]" in context
+    assert "redacted:" in context
+
+
+@pytest.mark.parametrize("payload", [None, [], "invalid", {"error": {"message": "secret"}}])
+def test_failure_hook_withholds_non_string_error_payloads(payload):
+    failure = load_module(FAILURE, "observation_failure_invalid_payload")
+    context = failure.transform(payload)["hookSpecificOutput"]["additionalContext"]
+    assert "withheld" in context
+    assert "secret" not in context
+
+
+def test_failure_hook_withholds_raw_error_when_redactor_is_unavailable(monkeypatch):
+    failure = load_module(FAILURE, "observation_failure_no_redactor")
+    monkeypatch.setattr(failure, "redact", None)
+    context = failure.transform({"error": "Error: private details"})[
+        "hookSpecificOutput"
+    ]["additionalContext"]
+    assert "withheld" in context
+    assert "private details" not in context
+
+
+def test_failure_hook_context_has_a_hard_character_limit():
+    failure = load_module(FAILURE, "observation_failure_limit")
+    context = failure.transform({"error": "ERROR " + ("x" * 10000)})[
+        "hookSpecificOutput"
+    ]["additionalContext"]
+    assert len(context) <= failure._MAX_CONTEXT_CHARS
+
 
 @pytest.mark.parametrize("structured", [False, True])
 def test_github_mcp_resource_reads_are_bounded_and_sha_bound(tmp_path, monkeypatch, structured):
