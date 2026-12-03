@@ -33,7 +33,12 @@ def _load_limits() -> dict:
     except (OSError, json.JSONDecodeError):
         return {}
     limits = value.get("limits", {}) if isinstance(value, dict) else {}
-    return limits if isinstance(limits, dict) else {}
+    if not isinstance(limits, dict):
+        return {}
+    result = dict(limits)
+    result["max_read_lines"] = value.get("max_read_lines", 80)
+    result["mcp_read_tool_patterns"] = value.get("mcp_read_tool_patterns", [])
+    return result
 
 
 _LIMITS = _load_limits()
@@ -46,7 +51,10 @@ def _bounded_limit(name: str, default: int, ceiling: int) -> int:
     return min(value, ceiling)
 
 
-_MAX_SOURCE_LINES = _bounded_limit("max_source_lines", 80, 80)
+_MAX_SOURCE_LINES = min(
+    _bounded_limit("max_source_lines", 80, 80),
+    _bounded_limit("max_read_lines", 80, 80),
+)
 _MAX_SUCCESS_LINES = _bounded_limit("max_success_lines", 80, 80)
 _MAX_DIFF_LINES = _bounded_limit("max_diff_lines", 120, 120)
 _MAX_SEARCH_ITEMS = _bounded_limit("max_search_items", 40, 40)
@@ -55,7 +63,21 @@ _MAX_SUCCESS_CHARS = _bounded_limit("max_success_chars", 6000, 6000)
 _MAX_SOURCE_CHARS = _bounded_limit("max_source_chars", 6000, 6000)
 _MAX_DIFF_CHARS = _bounded_limit("max_diff_chars", 10000, 10000)
 _MAX_SEARCH_CHARS = _bounded_limit("max_search_chars", 6000, 6000)
+_DEFAULT_MCP_READ_PATTERNS = ("get_file_contents$", "search_code$")
+_raw_mcp_patterns = _LIMITS.get("mcp_read_tool_patterns", _DEFAULT_MCP_READ_PATTERNS)
+if not isinstance(_raw_mcp_patterns, (list, tuple)) or not _raw_mcp_patterns or any(
+    not isinstance(pattern, str) or not pattern for pattern in _raw_mcp_patterns
+):
+    _raw_mcp_patterns = _DEFAULT_MCP_READ_PATTERNS
+try:
+    _MCP_READ_TOOL_PATTERNS = tuple(re.compile(pattern) for pattern in _raw_mcp_patterns)
+except re.error:
+    _MCP_READ_TOOL_PATTERNS = tuple(re.compile(pattern) for pattern in _DEFAULT_MCP_READ_PATTERNS)
 _MAX_ERROR_LINES = 3
+
+
+def _matches_mcp_read_tool(name: str) -> bool:
+    return any(pattern.search(name.lower()) for pattern in _MCP_READ_TOOL_PATTERNS)
 _PRFAIL_RE = re.compile(r"^\s*\./scripts/prfail\s+--pr\s+[1-9][0-9]*\s*$")
 _ERROR_KEYWORDS = ("ERROR", "FAIL", "Warning", "Exception", "Traceback", "Error")
 
@@ -486,7 +508,7 @@ def transform(event: dict) -> dict:
     if name == "Glob" and isinstance(response, str):
         return _wrap(_compact_glob_output(_redact_text(response)))
 
-    if name.lower().endswith("search_code"):
+    if _matches_mcp_read_tool(name) and name.lower().endswith("search_code"):
         compacted, truncated = _compact_search_value(_redact_value(response))
         context = (
             f"GitHub code search observations are capped at {_MAX_SEARCH_ITEMS} items "
@@ -496,7 +518,7 @@ def transform(event: dict) -> dict:
             context += " Additional results or long fields were omitted."
         return _wrap(compacted, additional_context=context)
 
-    if name.lower().endswith("get_file_contents"):
+    if _matches_mcp_read_tool(name) and name.lower().endswith("get_file_contents"):
         return _bounded_github_read(event, response)
 
     return _wrap(_compact_value(_redact_value(response)))
