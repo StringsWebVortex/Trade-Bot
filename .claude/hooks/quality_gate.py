@@ -1,23 +1,14 @@
-"""Run the scaffold and registry contracts after relevant edits."""
+"""PostToolUse notice for the canonical GitHub file-write route.
+
+The remote write has already committed. GitHub Actions is authoritative for
+scaffold, registry, type, architecture, and test verification.
+"""
 
 from __future__ import annotations
 
 import json
-import os
 import re
-import subprocess
 import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def _inside_root(path: Path, root: Path) -> bool:
-    try:
-        path.resolve().relative_to(root.resolve())
-        return True
-    except ValueError:
-        return False
 
 
 def _safe_label(value: object, fallback: str = "<unknown>") -> str:
@@ -71,87 +62,44 @@ def _commit_sha_from_response(response: object) -> str | None:
     return None
 
 
-def _run(command: list[str], root: Path) -> tuple[int, str]:
-    result = subprocess.run(
-        command,
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
-    output = (result.stdout + result.stderr).strip()
-    return result.returncode, output
-
-
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
-    except (json.JSONDecodeError, ValueError) as exc:
-        print(f"quality_gate: invalid hook payload: {exc}", file=sys.stderr)
-        return 2
+    except (json.JSONDecodeError, ValueError):
+        print("quality_gate: degraded; malformed PostToolUse payload", file=sys.stderr)
+        return 0
     if not isinstance(payload, dict):
-        print("quality_gate: hook payload must be an object", file=sys.stderr)
-        return 2
+        print("quality_gate: degraded; PostToolUse payload is not an object", file=sys.stderr)
+        return 0
 
-    tool_name = str(payload.get("tool_name", ""))
-    tool_input = payload.get("tool_input") or {}
-    if tool_name.lower().endswith("create_or_update_file"):
-        path = _safe_label(tool_input.get("path", "<unknown>"))
-        branch = _safe_label(tool_input.get("branch", "<unknown>"))
-        commit_sha = _commit_sha_from_response(payload.get("tool_response")) or "<not returned>"
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PostToolUse",
-                        "additionalContext": (
-                            f"Remote GitHub write recorded: {path} on {branch}; commit {commit_sha}. "
-                            "The local checkout was not changed. GitHub Actions must validate the committed "
-                            "branch before completion. Use ./scripts/prfail --pr <PR_NUMBER> for the bounded CI report."
-                        ),
-                    }
+    if payload.get("tool_name") != "mcp__github__create_or_update_file":
+        return 0
+
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    path = _safe_label(tool_input.get("path"))
+    branch = _safe_label(tool_input.get("branch") or tool_input.get("branch_name"))
+    sha = _commit_sha_from_response(payload.get("tool_response"))
+    context = (
+        f"GitHub file write completed for {path} on {branch}. "
+        "Do not claim verification from the write response. Wait for the "
+        "required GitHub Actions CI, Security, CodeQL, and coverage gates."
+    )
+    if sha:
+        context += f" Commit SHA: {sha}."
+    else:
+        context += " The connector did not return a verifiable commit SHA."
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PostToolUse",
+                    "additionalContext": context,
                 }
-            )
+            }
         )
-        return 0
-
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ROOT).resolve()
-    raw_path = tool_input.get("file_path", "")
-    if not isinstance(raw_path, str) or not raw_path:
-        return 0
-    changed = Path(raw_path)
-    if not changed.is_absolute():
-        changed = root / changed
-    if not _inside_root(changed, root):
-        print("quality_gate: edited path is outside the repository", file=sys.stderr)
-        return 2
-
-    relative = changed.resolve().relative_to(root).as_posix()
-    checks: list[list[str]] = []
-    if relative == ".claude/settings.json" or relative.startswith(".claude/"):
-        checks.append([sys.executable, "scripts/claude/validate_scaffold.py", "--root", str(root)])
-    if (
-        relative in {"config/quality_registry.json", "config/quality_registry.schema.json"}
-        or relative.startswith("config/quality_registry.d/")
-        or relative.startswith(".claude/skills/quality-engineering/")
-    ):
-        checks.append(
-            [
-                sys.executable,
-                ".claude/skills/quality-engineering/scripts/qe_evidence.py",
-                "--root",
-                str(root),
-            ]
-        )
-
-    for command in checks:
-        code, output = _run(command, root)
-        if output:
-            print(output, file=sys.stderr if code else sys.stdout)
-        if code:
-            print(f"quality_gate: blocked edit to {relative}", file=sys.stderr)
-            return 2
+    )
     return 0
 
 
