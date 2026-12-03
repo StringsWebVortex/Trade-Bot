@@ -10,9 +10,10 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
-import pytest
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PRE = ROOT / ".claude" / "hooks" / "pre_tool_use.py"
