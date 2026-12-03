@@ -109,7 +109,8 @@ class TestOnlyTheTestsInstallTheProject:
             for name in ("requirements.txt", "requirements-dev.txt")
         ).lower()
         missing = sorted(
-            n for n in needed
+            n
+            for n in needed
             if not re.search(rf"(?m)^{re.escape(n.lower())}(?:[<=>!~]|$)", installed)
         )
         assert not missing, f"backend imports but does not install: {missing}"
