@@ -1914,7 +1914,10 @@
         ".claude/hooks/pre_tool_use.py",
         ".claude/hooks/observation_gate.py",
         ".claude/hooks/observation_failure.py",
-        ".claude/settings.json"
+        ".claude/settings.json",
+        ".claude/hooks/_gh_contract.py",
+        "config/observation_boundary.json",
+        "config/observation_boundary.schema.json"
       ],
       "depends_on": [
         "GOV-019",
@@ -1935,6 +1938,14 @@
         },
         {
           "test": "tests/test_ci_log_access.py",
+          "test_type": "contract"
+        },
+        {
+          "test": "tests/test_observation_boundary_contract.py",
+          "test_type": "contract"
+        },
+        {
+          "test": "tests/test_github_route_contract.py",
           "test_type": "contract"
         }
       ]
@@ -2192,6 +2203,10 @@
       "verification": [
         {
           "test": "tests/test_prfail_exact_lines.py",
+          "test_type": "contract"
+        },
+        {
+          "test": "tests/test_ci_diagnostics.py",
           "test_type": "contract"
         }
       ],
@@ -9399,7 +9414,9 @@
       "source": "QE-9,QE-17",
       "owning_modules": [
         "src/logging_setup.py",
-        "common/command_schema.py"
+        "common/command_schema.py",
+        "common/shell_exec.py",
+        "config/command_policy.json"
       ],
       "verification": [
         {
@@ -9414,6 +9431,10 @@
           "test": "tests/security/test_secret_leak_provocation.py",
           "test_type": "security",
           "note": "Provokes the leak rather than asserting its absence: keys, connection URIs, JWTs and private keys are pushed through the log processor and through rendered exceptions."
+        },
+        {
+          "test": "tests/test_phase4_ci_infra_fixes.py",
+          "test_type": "security"
         }
       ],
       "failure_mode": "The exchange key is in a log file that gets shipped to a third-party log service."
