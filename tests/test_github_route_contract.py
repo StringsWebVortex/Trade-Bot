@@ -288,7 +288,7 @@ class _FakeVerdict:
 
 @pytest.fixture
 def fake_verdict(monkeypatch):
-    monkeypatch.setitem(sys.modules, "ci_verdict", _FakeVerdict)
+    monkeypatch.setitem(sys.modules, "scripts.ci_verdict", _FakeVerdict)
     _FakeVerdict.answer = "merged successfully"
     _FakeVerdict.seen_hint = "unset"
     return _FakeVerdict
@@ -457,7 +457,7 @@ class TestCiUrlsAndMethodsAreAnsweredNotLeaked:
             def verdict(hint=None):  # pragma: no cover - must never be reached
                 raise AssertionError("verdict attempted without a credential")
 
-        monkeypatch.setitem(sys.modules, "ci_verdict", NoCreds)
+        monkeypatch.setitem(sys.modules, "scripts.ci_verdict", NoCreds)
         decision = decide(
             "mcp__github__pull_request_read", {**REPO, "method": "get_status", "pullNumber": 7}
         )
