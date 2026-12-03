@@ -630,7 +630,15 @@ def _protected_boundary_violation(event: dict) -> str:
         )
         candidates.extend(re.findall(r"diff --git a/(\S+) b/", command))
     for candidate in candidates:
-        if isinstance(candidate, str) and _path_is_protected(candidate):
+        if not isinstance(candidate, str) or not _path_is_protected(candidate):
+            continue
+        additive_registry_entry = (
+            name == "mcp__github__create_or_update_file"
+            and candidate.startswith("config/quality_registry.d/")
+            and re.fullmatch(r"config/quality_registry\\.d/[A-Z][A-Z0-9]*-[0-9]+\\.json", candidate)
+            and not data.get("sha")
+        )
+        if not additive_registry_entry:
             return f"Protected observation-boundary path cannot be mutated: {candidate}"
     return ""
 
