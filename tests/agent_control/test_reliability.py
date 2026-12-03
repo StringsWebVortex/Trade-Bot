@@ -8,6 +8,7 @@ Decides: SEC-1233
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -332,3 +333,30 @@ def test_state_path_follows_state_dir_override(monkeypatch, tmp_path):
     """AGT-008."""
     monkeypatch.setenv("TB_AGENT_STATE_DIR", str(tmp_path / "custom"))
     assert reliability.state_path() == tmp_path / "custom" / "reliability.json"
+
+
+def test_quarantine_uses_a_collision_suffix(monkeypatch, tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text("corrupt", encoding="utf-8")
+    stamp = "20261203T120000123456"
+    path.with_suffix(".corrupt").write_text("older", encoding="utf-8")
+    path.with_name(f"{path.name}.corrupt.{stamp}").write_text(
+        "collision", encoding="utf-8"
+    )
+
+    class FixedDatetime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 12, 3, 12, 0, 0, 123456, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(reliability, "datetime", FixedDatetime)
+    reliability._quarantine(path)
+    moved = path.with_name(f"{path.name}.corrupt.{stamp}.1")
+    assert moved.read_text(encoding="utf-8") == "corrupt"
+    assert not path.exists()
+
+
+def test_ci_is_not_green_when_the_ci_state_is_not_a_mapping(monkeypatch, tmp_path):
+    monkeypatch.setattr(reliability, "state_path", lambda: tmp_path / "state.json")
+    monkeypatch.setattr(reliability, "_load", lambda path: {"ci": []})
+    assert not reliability.ci_is_green("a" * 40)
