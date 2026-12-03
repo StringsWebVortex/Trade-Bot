@@ -1,11 +1,15 @@
 """Tests for the non-executing quality-registry traceability audit."""
+
 from __future__ import annotations
 
 import json
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".claude/skills/quality-engineering/scripts/qe_evidence.py"
+SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / ".claude/skills/quality-engineering/scripts/qe_evidence.py"
+)
 sys.path.insert(0, str(SCRIPT.parent))
 import qe_evidence  # noqa: E402
 
@@ -21,7 +25,9 @@ def _fixture(tmp_path: Path, entries: list[dict]) -> Path:
         "properties": {"entries": {"type": "array"}},
     }
     (tmp_path / "config/registry.schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    (tmp_path / "config/registry.json").write_text(json.dumps({"entries": entries}), encoding="utf-8")
+    (tmp_path / "config/registry.json").write_text(
+        json.dumps({"entries": entries}), encoding="utf-8"
+    )
     return tmp_path
 
 
@@ -76,7 +82,9 @@ def test_missing_dependency_is_reported(tmp_path):
 
 
 def test_dependency_cycle_is_reported(tmp_path):
-    root = _fixture(tmp_path, [_entry("RISK-001", deps=["RISK-002"]), _entry("RISK-002", deps=["RISK-001"])])
+    root = _fixture(
+        tmp_path, [_entry("RISK-001", deps=["RISK-002"]), _entry("RISK-002", deps=["RISK-001"])]
+    )
     report = qe_evidence.audit(root, "config/registry.json", "config/registry.schema.json")
     assert "DEPENDENCY_CYCLE" in {item["code"] for item in report["findings"]}
 
