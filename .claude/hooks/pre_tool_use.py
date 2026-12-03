@@ -581,8 +581,14 @@ def _read_boundary_violation(event: dict, policy: dict) -> str:
     data = event.get("tool_input") or {}
     limit = data.get("limit")
     limits = policy.get("limits", {}) if isinstance(policy, dict) else {}
-    maximum = limits.get("max_source_lines", 80) if isinstance(limits, dict) else 80
-    maximum = min(maximum, 80) if isinstance(maximum, int) and not isinstance(maximum, bool) else 80
+    source_maximum = limits.get("max_source_lines", 80) if isinstance(limits, dict) else 80
+    read_maximum = policy.get("max_read_lines", 80) if isinstance(policy, dict) else 80
+    valid_limits = [
+        value
+        for value in (source_maximum, read_maximum, 80)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1
+    ]
+    maximum = min(valid_limits) if valid_limits else 80
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
         return f"Read must specify a positive line limit no greater than {maximum}."
     if limit > maximum:
