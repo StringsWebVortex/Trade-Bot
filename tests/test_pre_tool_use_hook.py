@@ -441,6 +441,30 @@ class TestBranchAndBoundaryWrites:
             contains="Protected observation-boundary",
         )
 
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "./.claude/settings.json",
+            ".claude//settings.json",
+            ".\\.claude\\settings.json",
+            "./config/command_policy.json",
+            "config//observation_boundary.json",
+        ],
+    )
+    def test_normalized_paths_cannot_alias_protected_boundary(self, path: str) -> None:
+        assert_denied(
+            "mcp__github__create_or_update_file",
+            {
+                "repository_full_name": REPO,
+                "branch": "security/path-normalization",
+                "path": path,
+                "content": "bypass",
+                "message": "m",
+            },
+            contains="Protected observation-boundary",
+        )
+
     def test_multi_file_and_deletion_routes_are_denied(self) -> None:
         # push_files is a blind multi-file overwrite with no blob sha, and
         # delete_file is destructive. Both exist on this server and both are
