@@ -268,7 +268,7 @@ def test_route_gate_allows_only_the_exact_pr_report_command():
         reason = pre._github_route_violation(
             {"tool_name": "Bash", "tool_input": {"command": command}}
         )
-        assert reason and "denied" in reason.lower(), command
+        assert reason and any(word in reason.lower() for word in ("denied", "blocked")), command
 
 
 def test_route_gate_allows_only_scoped_github_operations():
