@@ -27,7 +27,6 @@ import pytest
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-_CPU_PREPASS = re.compile(r'download\.pytorch\.org/whl/cpu\s+"(torch[^"]*)"')
 
 
 def _requirements_torch_spec() -> str:
