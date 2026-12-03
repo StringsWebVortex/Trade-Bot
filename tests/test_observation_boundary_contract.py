@@ -453,6 +453,7 @@ def test_failure_hook_emits_supported_post_tool_use_failure_output():
     assert "additionalContext" in specific
     assert "missing module" in specific["additionalContext"]
 
+
 def test_failure_hook_redacts_secrets_before_selecting_context():
     failure = load_module(FAILURE, "observation_failure_redaction")
     secret = "ghp_" + "A" * 36
@@ -598,6 +599,7 @@ def test_github_read_target_is_consumed_once_after_mcp_dispatch(tmp_path, monkey
     )
     assert resource["text"] == "2| two\n3| three"
     assert store.pop(path, branch) is None
+
 
 def test_failure_hook_script_loads_repository_redactor_without_pythonpath(tmp_path):
     secret = "ghp_" + "A" * 36
