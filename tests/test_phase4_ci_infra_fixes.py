@@ -13,6 +13,7 @@ Decides:
   - REG-1269 — math_registry consumer rows are real imports (SCR-005)
   - SEC-1270 — command_policy has no dead sections and guards all .env readers (SCR-006)
   - REG-1271 — Execution/risk arch-baseline findings are tracked in the registry (OPS-018)
+  - SECR-001 — Secrets are redacted before logs and rendered exceptions reach context
 """
 
 from __future__ import annotations
