@@ -31,8 +31,6 @@
   ],
   "search_path": [
     ".",
-    ".claude/hooks",
-    ".claude/skills/quality-engineering/scripts",
     {
       "site-package": "jsonschema"
     }
