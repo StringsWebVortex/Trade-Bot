@@ -1915,7 +1915,9 @@
         ".claude/hooks/observation_gate.py",
         ".claude/hooks/observation_failure.py",
         ".claude/settings.json",
-        ".claude/hooks/_gh_contract.py"
+        ".claude/hooks/_gh_contract.py",
+        "config/observation_boundary.json",
+        "config/observation_boundary.schema.json"
       ],
       "depends_on": [
         "GOV-019",
