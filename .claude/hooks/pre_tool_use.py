@@ -67,6 +67,7 @@ PROTECTED_BOUNDARY_PATHS: frozenset[str] = frozenset(
         "common/command_schema.py",
         "common/shell_exec.py",
         "scripts/ci_diagnostics.py",
+        "scripts/codex_setup.sh",
         "scripts/prfail",
         "scripts/apply_ci_patch.py",
         "scripts/ci_verdict.py",
