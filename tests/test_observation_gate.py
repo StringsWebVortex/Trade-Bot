@@ -5,16 +5,15 @@ Decides:
   - GOV-057 — all model-visible tool observations cross the repository boundary
 """
 
-from importlib import util
-from pathlib import Path
 import os
 import sys
+from importlib import util
+from pathlib import Path
+
 import pytest
 
 ROOT = Path(__file__).parents[1]
 GATE_PATH = ROOT / ".claude" / "hooks" / "observation_gate.py"
-
-
 
 CONTRACT_PATH = ROOT / ".claude" / "hooks" / "_gh_contract.py"
 
@@ -248,6 +247,8 @@ def test_read_target_is_one_shot_and_expires(tmp_path, monkeypatch):
     monkeypatch.setattr(contract.time, "time", lambda: now)
     target = {"tb_lines": "10-20"}
     store.put("src/a.py", "feature", target)
+    key = store._key("src/a.py", "feature")
+    os.utime(key, (now, now))
     assert store.pop("src/a.py", "feature") == target
     assert store.pop("src/a.py", "feature") is None
 
@@ -264,7 +265,7 @@ def test_agent_state_directories_cannot_follow_symlinks(tmp_path):
     outside.mkdir()
     linked = tmp_path / "linked"
     linked.symlink_to(outside, target_is_directory=True)
-    with pytest.raises(ValueError, match="must not contain symlinks"):
+    with pytest.raises(ValueError, match="must not traverse a symlink"):
         contract.BlobStore(linked / "blobs")
     with pytest.raises(ValueError, match="must not contain symlinks"):
         contract.ReadTargetStore(linked / "targets")
