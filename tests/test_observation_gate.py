@@ -26,6 +26,7 @@ def load_contract():
     spec.loader.exec_module(module)
     return module
 
+
 def load_gate():
     spec = util.spec_from_file_location("observation_gate_v2", GATE_PATH)
     module = util.module_from_spec(spec)
@@ -256,10 +257,7 @@ def test_read_target_is_one_shot_and_expires(tmp_path, monkeypatch):
     key = store._key("src/b.py", "feature")
     os.utime(
         key,
-        (
-            now - contract.READ_TARGET_TTL_SECONDS - 1,
-            now - contract.READ_TARGET_TTL_SECONDS - 1,
-        ),
+        (now - contract.READ_TARGET_TTL_SECONDS - 1, now - contract.READ_TARGET_TTL_SECONDS - 1),
     )
     assert store.pop("src/b.py", "feature") is None
     assert not key.exists()
