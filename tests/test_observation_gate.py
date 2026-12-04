@@ -254,7 +254,13 @@ def test_read_target_is_one_shot_and_expires(tmp_path, monkeypatch):
 
     store.put("src/b.py", "feature", target)
     key = store._key("src/b.py", "feature")
-    os.utime(key, (now - contract.READ_TARGET_TTL_SECONDS - 1, now - contract.READ_TARGET_TTL_SECONDS - 1))
+    os.utime(
+        key,
+        (
+            now - contract.READ_TARGET_TTL_SECONDS - 1,
+            now - contract.READ_TARGET_TTL_SECONDS - 1,
+        ),
+    )
     assert store.pop("src/b.py", "feature") is None
     assert not key.exists()
 
@@ -267,5 +273,5 @@ def test_agent_state_directories_cannot_follow_symlinks(tmp_path):
     linked.symlink_to(outside, target_is_directory=True)
     with pytest.raises(ValueError, match="must not traverse a symlink"):
         contract.BlobStore(linked / "blobs")
-    with pytest.raises(ValueError, match="must not contain symlinks"):
+    with pytest.raises(ValueError, match="must not traverse a symlink"):
         contract.ReadTargetStore(linked / "targets")
