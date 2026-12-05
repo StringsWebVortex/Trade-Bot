@@ -1,0 +1,41 @@
+{
+  "summary": "Repair the PR 571 CI regressions in bounded observation target tests, retired skill migration, and change-plan traceability.",
+  "change_class": "tooling",
+  "requirements": [
+    {
+      "id": "GOV-057",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "GOV-068",
+      "new": false,
+      "status_after": "verified"
+    },
+    {
+      "id": "SEC-1228",
+      "new": false,
+      "status_after": "verified"
+    }
+  ],
+  "verification": [
+    {
+      "test": "tests/test_observation_gate.py",
+      "test_type": "unit",
+      "decides": "Read-target TTL fixtures use a filesystem timestamp consistent with the controlled clock, and symlink rejection asserts the implementation contract."
+    },
+    {
+      "test": "tests/test_crypto_architect_skill.py",
+      "test_type": "regression",
+      "decides": "The retired crypto-architect skill is absent while the standalone architecture validator remains available."
+    },
+    {
+      "test": "tests/quality/test_qe_skill.py",
+      "test_type": "contract",
+      "decides": "The quality gate recognizes the corrective change plan for material changes in this PR."
+    }
+  ],
+  "failure_mode": "CI rejects the PR because test fixtures disagree with filesystem time, a retired skill remains installed, or material changes lack an attributable plan.",
+  "blast_radius": "bounded",
+  "rollback": "Revert the corrective commit; no production data or database migration is introduced."
+}

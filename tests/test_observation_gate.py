@@ -5,11 +5,26 @@ Decides:
   - GOV-057 — all model-visible tool observations cross the repository boundary
 """
 
+import os
+import sys
 from importlib import util
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parents[1]
 GATE_PATH = ROOT / ".claude" / "hooks" / "observation_gate.py"
+
+CONTRACT_PATH = ROOT / ".claude" / "hooks" / "_gh_contract.py"
+
+
+def load_contract():
+    spec = util.spec_from_file_location("github_route_contract_tests", CONTRACT_PATH)
+    module = util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def load_gate():
@@ -205,3 +220,56 @@ def test_empty_execution_output_is_valid():
     output = gate.transform(event)["hookSpecificOutput"]["updatedToolOutput"]
     assert output["stdout"] == ""
     assert output["stderr"] == ""
+
+
+def test_blob_store_rejects_oversized_cached_source(tmp_path):
+    contract = load_contract()
+    store = contract.BlobStore(tmp_path / "blobs")
+    with pytest.raises(ValueError, match="2 MB"):
+        store.put("large.py", "feature", "x" * (contract.MAX_CACHED_BODY_BYTES + 1), "a" * 40)
+
+
+def test_blob_store_expires_old_source(tmp_path, monkeypatch):
+    contract = load_contract()
+    store = contract.BlobStore(tmp_path / "blobs")
+    now = 2_000_000_000
+    monkeypatch.setattr(contract.time, "time", lambda: now)
+    store.put("src/a.py", "feature", "body", "a" * 40)
+    key = store._key("src/a.py", "feature")
+    os.utime(key, (now - contract.BLOB_TTL_SECONDS - 1, now - contract.BLOB_TTL_SECONDS - 1))
+    assert store.get("src/a.py", "feature") is None
+    assert not key.exists()
+
+
+def test_read_target_is_one_shot_and_expires(tmp_path, monkeypatch):
+    contract = load_contract()
+    store = contract.ReadTargetStore(tmp_path / "targets")
+    now = 2_000_000_000
+    monkeypatch.setattr(contract.time, "time", lambda: now)
+    target = {"tb_lines": "10-20"}
+    store.put("src/a.py", "feature", target)
+    key = store._key("src/a.py", "feature")
+    os.utime(key, (now, now))
+    assert store.pop("src/a.py", "feature") == target
+    assert store.pop("src/a.py", "feature") is None
+
+    store.put("src/b.py", "feature", target)
+    key = store._key("src/b.py", "feature")
+    os.utime(
+        key,
+        (now - contract.READ_TARGET_TTL_SECONDS - 1, now - contract.READ_TARGET_TTL_SECONDS - 1),
+    )
+    assert store.pop("src/b.py", "feature") is None
+    assert not key.exists()
+
+
+def test_agent_state_directories_cannot_follow_symlinks(tmp_path):
+    contract = load_contract()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    linked = tmp_path / "linked"
+    linked.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="must not traverse a symlink"):
+        contract.BlobStore(linked / "blobs")
+    with pytest.raises(ValueError, match="must not traverse a symlink"):
+        contract.ReadTargetStore(linked / "targets")
