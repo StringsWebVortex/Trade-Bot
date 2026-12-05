@@ -6,7 +6,7 @@ Run Trade-Bot work in one managed Claude Code cloud session where GitHub MCP is 
 
 ## Required session configuration
 
-1. Create a **new Claude Code cloud session** and select only `zulqarnain106612-cpu/Trade-Bot`. Do not add companion repositories.
+1. Create a **new Claude Code cloud session** and select only `StringsWebVortex/Trade-Bot`. Do not add companion repositories.
 2. In the session's connector/MCP configuration, include **GitHub only**. Remove or deselect every other connector, MCP server, computer-use integration, terminal/desktop connector, and external tool provider.
 3. If the session is a cloud routine or another unattended workflow, inspect its Connectors list explicitly. Do not assume it inherits a minimal list: Anthropic documents that connected MCP connectors may be included by default.
 4. Keep the cloud environment's network access at the most restrictive available setting that still permits the required GitHub MCP integration. Do not add shell, browser, remote-terminal, or arbitrary-network fallback access.
@@ -16,7 +16,7 @@ Run Trade-Bot work in one managed Claude Code cloud session where GitHub MCP is 
 
 - Run `/mcp` and verify that GitHub is the only connected MCP server. If any other server appears, disconnect it and restart the session.
 - Inspect the visible tool inventory. GitHub tools should be the only MCP tools available.
-- Confirm that the selected repository is exactly `zulqarnain106612-cpu/Trade-Bot`.
+- Confirm that the selected repository is exactly `StringsWebVortex/Trade-Bot`.
 - Confirm project settings/hooks are active for this repository. If the session does not load project settings, stop; do not continue under an assumed policy.
 - Test a harmless non-GitHub tool attempt only if such a tool remains visible. It must be denied with a redirect to GitHub MCP. A tool absent from the inventory cannot emit a hook denial message because it cannot be called.
 

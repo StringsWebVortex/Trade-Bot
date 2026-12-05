@@ -33,15 +33,13 @@ jobs:
         with:
           python-version-file: .python-version
           cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-torch.txt
       - name: Install ingestion dependencies
         run: |
-          # torch is a hard runtime dependency, and PyPI's default torch wheel
-          # bundles the CUDA stack -- the wheel plus its nvidia-* dependencies
-          # are several GB, on runners that have no GPU. That is what exhausted
-          # the disk here ("[Errno 28] No space left on device"). Installing the
-          # CPU build first from PyTorch's own index satisfies the requirement,
-          # so the pass below reuses it instead of resolving the CUDA one.
-          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.14.0,<3.0"
+          # Install the shared CPU-only torch manifest before runtime deps.
+          pip install -r requirements-torch.txt
           pip install -r requirements.txt
       - name: Ingest repository into Atlas
         env:

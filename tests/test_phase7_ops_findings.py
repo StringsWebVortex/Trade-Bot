@@ -1,13 +1,11 @@
 """
 Audit findings OPS-011 and OPS-012: CI installs and scans what it claims to.
 
-OPS-011: ci.yml and the Dockerfile pre-install torch from the CPU index with a
-floor of 2.3 while requirements.txt requires 2.14. The pre-pass exists so that
-requirements.txt finds torch already satisfied; a pre-pass that may resolve an
-older wheel than requirements.txt accepts lets pip fetch torch again from PyPI,
-which is the CUDA-bundling wheel GOV-015/REG-0012 keep out. rag-ingest.yml
-kept the 2.3 floor after #509 aligned the other two, so it is checked here too
-(and nightly-quality.yml, aligned with the rest in Block C).
+OPS-011: ci.yml and the Dockerfile consume requirements-torch.txt for their
+CPU-only pre-install. Its version range must match requirements.txt exactly,
+so the second install cannot fetch the CUDA-bundling PyPI wheel. rag-ingest.yml
+and nightly-quality.yml use the same manifest and are checked against the
+canonical requirements.txt spec.
 
 OPS-012: npm audit passes with a warning when the registry cannot be reached.
 That is deliberate on pull requests, but on the weekly schedule and a manual
@@ -29,7 +27,6 @@ import pytest
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-_CPU_PREPASS = re.compile(r'download\.pytorch\.org/whl/cpu\s+"(torch[^"]*)"')
 
 
 def _requirements_torch_spec() -> str:
@@ -40,6 +37,15 @@ def _requirements_torch_spec() -> str:
     raise AssertionError("requirements.txt does not name torch")
 
 
+def _cpu_manifest_torch_spec() -> str:
+    manifest = PROJECT_ROOT / "requirements-torch.txt"
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        stripped = line.split("#", 1)[0].strip()
+        if re.match(r"torch(?![\w-])", stripped):
+            return stripped.replace(" ", "")
+    raise AssertionError("requirements-torch.txt does not name torch")
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -47,13 +53,14 @@ def _requirements_torch_spec() -> str:
         ".github/workflows/rag-ingest.yml",
         ".github/workflows/nightly-quality.yml",
         "Dockerfile",
+        "scripts/codex_setup.sh",
     ],
 )
 def test_cpu_torch_prepass_matches_requirements_spec(path: str) -> None:
     """REG-1600: every CPU-index pre-pass carries requirements.txt's torch spec."""
     text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
-    specs = [s.replace(" ", "") for s in _CPU_PREPASS.findall(text)]
-    assert specs, f"{path} has no CPU torch pre-pass"
+    assert "-r requirements-torch.txt" in text, f"{path} does not use the shared CPU torch manifest"
+    specs = [_cpu_manifest_torch_spec()]
     assert set(specs) == {_requirements_torch_spec()}, (path, specs)
 
 

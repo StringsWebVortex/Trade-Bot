@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import builtins
 import importlib
+import json
 import subprocess
 import sys
 import time
@@ -26,9 +27,18 @@ from unittest.mock import patch
 
 import pytest
 
+import common.shell_exec as shell_exec
 from common.command_schema import COMMAND_EXEC_SCHEMA
 from common.shell_exec import __file__ as _shell_exec_file
-from common.shell_exec import _cap, _capture, _filter, _should_retry, run
+from common.shell_exec import (
+    _cap,
+    _capture,
+    _destructive_policy_violation,
+    _filter,
+    _secret_echo_violation,
+    _should_retry,
+    run,
+)
 
 # ---------------------------------------------------------------------------
 # Schema shape
@@ -596,3 +606,115 @@ class TestRedactBeforeCap:
 
         masked, count = redact("x\n-----BEGIN PRIVATE KEY-----\nSECRETBODY\n")
         assert "SECRETBODY" not in masked and count == 1
+
+
+# ---------------------------------------------------------------------------
+# Repository policy enforcement
+# ---------------------------------------------------------------------------
+
+
+def _write_policy(monkeypatch, tmp_path, policy):
+    path = tmp_path / "command_policy.json"
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    monkeypatch.setattr(shell_exec, "COMMAND_POLICY_PATH", path)
+
+
+class TestDestructivePolicy:
+    def test_rejects_a_missing_boolean_enabled_flag(self, monkeypatch, tmp_path):
+        _write_policy(monkeypatch, tmp_path, {"destructive": {"enabled": "yes"}})
+        assert "invalid" in _destructive_policy_violation("rm -rf ./build")
+
+    def test_disabled_policy_refuses_destructive_commands(self, monkeypatch, tmp_path):
+        _write_policy(monkeypatch, tmp_path, {"destructive": {"enabled": False}})
+        assert "disabled" in _destructive_policy_violation("rm -rf ./build")
+
+    def test_rejects_an_invalid_authorization_marker(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"destructive": {"enabled": True, "allow_marker": "not a shell marker"}},
+        )
+        assert "invalid" in _destructive_policy_violation("rm -rf ./build")
+
+    def test_requires_the_explicit_marker(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"destructive": {"enabled": True, "allow_marker": "TB_DESTRUCTIVE_OK=1"}},
+        )
+        assert "requires the explicit authorization marker" in _destructive_policy_violation(
+            "rm -rf ./build"
+        )
+
+    def test_accepts_a_valid_explicit_marker(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"destructive": {"enabled": True, "allow_marker": "TB_DESTRUCTIVE_OK=1"}},
+        )
+        assert _destructive_policy_violation("TB_DESTRUCTIVE_OK=1 rm -rf ./build") == ""
+
+    def test_missing_policy_fails_closed(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(shell_exec, "COMMAND_POLICY_PATH", tmp_path / "missing.json")
+        assert "FileNotFoundError" in _destructive_policy_violation("rm -rf ./build")
+
+
+class TestSecretEchoPolicy:
+    def test_rejects_a_missing_boolean_enabled_flag(self, monkeypatch, tmp_path):
+        _write_policy(monkeypatch, tmp_path, {"secret_echo": {"enabled": "yes"}})
+        assert "invalid" in _secret_echo_violation("cat .env")
+
+    def test_disabled_policy_allows_non_destructive_output(self, monkeypatch, tmp_path):
+        _write_policy(monkeypatch, tmp_path, {"secret_echo": {"enabled": False}})
+        assert _secret_echo_violation("echo harmless") == ""
+
+    def test_rejects_an_empty_pattern_list(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"secret_echo": {"enabled": True, "patterns": []}},
+        )
+        assert "invalid" in _secret_echo_violation("cat .env")
+
+    def test_rejects_invalid_regex_patterns(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"secret_echo": {"enabled": True, "patterns": ["("]}},
+        )
+        assert "re.error" in _secret_echo_violation("cat .env")
+
+    def test_refuses_a_secret_echo_command(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"secret_echo": {"enabled": True, "patterns": [r"cat\s+\.env"]}},
+        )
+        assert "secret-echo policy refused" in _secret_echo_violation("cat .env")
+
+    def test_allows_a_command_that_does_not_match_secret_patterns(self, monkeypatch, tmp_path):
+        _write_policy(
+            monkeypatch,
+            tmp_path,
+            {"secret_echo": {"enabled": True, "patterns": [r"cat\s+\.env"]}},
+        )
+        assert _secret_echo_violation("echo harmless") == ""
+
+
+def test_run_refuses_local_check_execution_before_spawning_a_process():
+    result = run({"command": "pytest -q", "output_policy": {"max_lines": 5}})
+    assert result["exit_code"] == -1
+    assert "local checks" in result["error"].lower()
+
+
+def test_run_handles_a_defensively_empty_retry_range(monkeypatch):
+    monkeypatch.setattr(shell_exec, "_validate", lambda declaration: None)
+    result = run(
+        {
+            "command": "echo never-run",
+            "output_policy": {"max_lines": 5},
+            "retry_policy": {"max_attempts": 0, "retry_on": []},
+        }
+    )
+    assert result["attempt_count"] == 0
+    assert result["exit_code"] == -1

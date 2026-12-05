@@ -77,7 +77,7 @@ def checks(monkeypatch: pytest.MonkeyPatch) -> _Checks:
 
 def test_a_stale_in_progress_master_is_settled(checks: _Checks) -> None:
     checks.master = {"id": 5, "status": "in_progress", "head_sha": SHA}
-    ci_diagnostics._settle_stale_master("o/r", PR, SHA, 7, 1)
+    ci_diagnostics._settle_stale_master("StringsWebVortex/Trade-Bot", PR, SHA, 7, 1)
     (write,) = checks.writes
     assert write["existing"]["id"] == 5
     assert write["status"] == "completed" and write["conclusion"] == "neutral"
@@ -86,7 +86,7 @@ def test_a_stale_in_progress_master_is_settled(checks: _Checks) -> None:
 
 def test_a_completed_master_is_left_alone(checks: _Checks) -> None:
     checks.master = {"id": 5, "status": "completed", "conclusion": "success"}
-    ci_diagnostics._settle_stale_master("o/r", PR, SHA, 7, 1)
+    ci_diagnostics._settle_stale_master("StringsWebVortex/Trade-Bot", PR, SHA, 7, 1)
     assert checks.writes == []
 
 
@@ -99,7 +99,7 @@ def collector_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "GITHUB_EVENT_PATH": str(event),
         "GITHUB_EVENT_NAME": "workflow_run",
         "GITHUB_ACTIONS": "true",
-        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_REPOSITORY": "StringsWebVortex/Trade-Bot",
         "GITHUB_RUN_ID": "7",
         "GITHUB_RUN_ATTEMPT": "1",
     }.items():
@@ -139,7 +139,7 @@ def test_a_failed_collection_records_why(checks: _Checks, monkeypatch, capsys) -
     assert checks.master is not None and checks.master["status"] == "completed"
     assert checks.master["conclusion"] == "neutral"
 
-    monkeypatch.setattr(ci_diagnostics, "_repo_slug", lambda: "o/r")
+    monkeypatch.setattr(ci_diagnostics, "_repo_slug", lambda: "StringsWebVortex/Trade-Bot")
     monkeypatch.setattr(
         ci_diagnostics,
         "_load_current_pr",

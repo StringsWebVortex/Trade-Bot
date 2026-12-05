@@ -1,0 +1,3 @@
+# CPU-only PyTorch wheel source, separated to keep the runtime index unambiguous.
+--index-url https://download.pytorch.org/whl/cpu
+torch>=2.14.0,<3.0

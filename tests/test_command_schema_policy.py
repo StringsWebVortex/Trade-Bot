@@ -17,6 +17,7 @@ import os
 import jsonschema
 import pytest
 
+from common import shell_exec
 from common.command_schema import (
     COMMAND_EXEC_SCHEMA,
     ENV_MINIMAL_BASE,
@@ -141,6 +142,57 @@ class TestClassify:
             rank("whatever")
 
 
+class TestSecretEchoPolicy:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "head -n 30 .env",
+            "sed -n 1,30p .env",
+            "grep . .env",
+            "python3 -c \"print(open('.env').read())\"",
+            "cat id_rsa",
+            "env",
+            "gh auth token",
+            "env | sort",
+            "env -0 | grep TOKEN",
+            "printenv | grep GITHUB_TOKEN",
+            "echo $DATABASE_URL",
+            "printf '%s' \"$GITHUB_TOKEN\"",
+            "printf '%s' \"${GITHUB_TOKEN}\"",
+        ],
+    )
+    def test_secret_echo_commands_are_refused_before_execution(self, command, monkeypatch):
+        def unexpected_capture(*args, **kwargs):
+            raise AssertionError("secret-echo command reached subprocess execution")
+
+        monkeypatch.setattr(shell_exec, "_capture", unexpected_capture)
+        result = run({"command": command, "output_policy": {"max_lines": 5}})
+        assert result["attempt_count"] == 0
+        assert "secret-echo policy" in result["error"]
+
+    @pytest.mark.parametrize(
+        "command", ["grep -n RISK_ .env.example", "cat .env.example", "head -n 10 .env.sample"]
+    )
+    def test_safe_example_env_reads_are_not_refused(self, monkeypatch, command):
+        monkeypatch.setattr(shell_exec, "_capture", lambda *args, **kwargs: (0, "safe example"))
+        result = run({"command": command, "output_policy": {"max_lines": 5}})
+        assert result["attempt_count"] == 1
+        assert result["filtered_output"] == "safe example"
+
+    def test_invalid_secret_echo_policy_fails_closed(self, tmp_path, monkeypatch):
+        policy = tmp_path / "command_policy.json"
+        policy.write_text('{"secret_echo":{"enabled":true,"patterns":["["]}}')
+        monkeypatch.setattr(shell_exec, "COMMAND_POLICY_PATH", policy)
+        monkeypatch.setattr(
+            shell_exec,
+            "_capture",
+            lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not execute")),
+        )
+        result = run({"command": "echo harmless", "output_policy": {"max_lines": 5}})
+        assert result["attempt_count"] == 0
+        assert "policy unavailable or invalid" in result["error"]
+
+
 class TestClassificationEnforcement:
     def test_under_declared_command_is_refused_without_running(self):
         result = run({"command": "rm -rf /tmp/should-not-run", "output_policy": {"max_lines": 5}})
@@ -158,12 +210,24 @@ class TestClassificationEnforcement:
         assert result["attempt_count"] == 0
         assert "confirm_destructive" in result["error"]
 
+    def test_destructive_without_policy_marker_is_refused(self):
+        result = run(
+            {
+                "command": "rm -rf /tmp/should-not-run",
+                "output_policy": {"max_lines": 5},
+                "classification": "destructive",
+                "confirm_destructive": True,
+            }
+        )
+        assert result["attempt_count"] == 0
+        assert "authorization marker" in result["error"]
+
     def test_destructive_with_confirmation_runs_and_never_retries(self, tmp_path):
         victim = tmp_path / "victim"
         victim.write_text("x")
         result = run(
             {
-                "command": f"rm -rf {victim}",
+                "command": f"TB_DESTRUCTIVE_OK=1 rm -rf {victim}",
                 "output_policy": {"max_lines": 5},
                 "classification": "destructive",
                 "confirm_destructive": True,
@@ -226,7 +290,7 @@ class TestEnvContainment:
         monkeypatch.setenv("TB_SECRET_MARKER", "leaked")
         result = run(
             {
-                "command": "env | grep -c TB_SECRET_MARKER",
+                "command": "python3 -c \"import os; print('0' if 'TB_SECRET_MARKER' not in os.environ else '1')\"",
                 "output_policy": {"max_lines": 2},
                 "env": {"inherit": True, "allowlist": ["PATH"]},
             }
@@ -297,6 +361,12 @@ class TestByteCap:
 
 
 class TestRedaction:
+    def test_database_url_credentials_are_redacted(self):
+        masked, count = redact("postgresql://trader:password@db.internal:5432/trades")
+        assert "password" not in masked
+        assert "[REDACTED:DATABASE_URL_PASSWORD]" in masked
+        assert count == 1
+
     @pytest.mark.parametrize(
         "secret",
         [

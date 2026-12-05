@@ -7,6 +7,7 @@ Decides:
   - REG-0021 — The collector correlates the exact open PR head before publishing
   - REG-0023 — A failure line is copied exactly, so the location it names is kept
   - REG-0024 — Agent diagnostic retrieval is one canonical command; local checks stay disabled
+  - GOV-068 — CI report reads are filtered and bound to the exact pull-request head
 """
 
 from __future__ import annotations
@@ -208,6 +209,35 @@ def test_report_cli_grammar_is_exact_and_rejects_extra_selectors() -> None:
         ["313"],
     ):
         assert _canonical_invocation(args) is None
+
+
+def test_prfail_rejects_a_different_configured_repository(monkeypatch) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone/else")
+    try:
+        ci_diagnostics._repo_slug()
+    except DiagnosticError as exc:
+        assert "authorized Trade-Bot repository" in str(exc)
+    else:
+        raise AssertionError("prfail must never query a repository other than Trade-Bot")
+
+
+def test_prfail_rejects_a_different_origin_repository(monkeypatch) -> None:
+    import subprocess
+
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.setattr(
+        ci_diagnostics.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0], returncode=0, stdout="https://github.com/someone/else.git\\n", stderr=""
+        ),
+    )
+    try:
+        ci_diagnostics._repo_slug()
+    except DiagnosticError as exc:
+        assert "repository" in str(exc).lower()
+    else:
+        raise AssertionError("prfail must reject a foreign origin")
 
 
 def test_report_cli_uses_existing_gh_auth_without_extra_token(monkeypatch) -> None:
