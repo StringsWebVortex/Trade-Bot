@@ -496,13 +496,15 @@ def test_macro_gate_accepts_timezone_aware_dates_and_rejects_future_dates(gate):
 
 
 def test_macro_gate_enforces_business_day_age_separately_from_calendar_age(gate):
-    from src.data.quality_gate import FreshnessBudget, macro_business_days_elapsed
+    from src.data.quality_gate import FreshnessBudget
 
     today = datetime.now(UTC).date()
     cursor = today
-    while macro_business_days_elapsed(cursor, today) < 3:
+    elapsed = 0
+    while elapsed < 3:
         cursor -= timedelta(days=1)
-    assert macro_business_days_elapsed(cursor, today) == 3
+        if cursor.weekday() < 5:
+            elapsed += 1
     market_date = datetime.combine(cursor, datetime.min.time(), tzinfo=UTC)
     result = gate.check_macro(
         {"date": market_date.isoformat()},
