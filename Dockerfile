@@ -32,7 +32,7 @@
 # The tag stays beside the digest so a Dependabot update has to name the tag
 # it moves to: with a bare digest it proposed a python 3.15.1 image as a plain
 # digest refresh (#516), and the dependency install failed on it.
-FROM python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535 AS build
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
 
 WORKDIR /build
 
@@ -63,7 +63,7 @@ COPY scripts ./scripts
 
 # ---------------------------------------------------------------------------
 
-FROM python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535 AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 # Pin the base, then patch it.
 #
